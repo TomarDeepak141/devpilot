@@ -7,6 +7,8 @@ import com.devpilot.execution.dto.ExecutionJobResponse;
 import com.devpilot.execution.entity.ExecutionJob;
 import com.devpilot.execution.event.ExecutionRequestedEvent;
 import com.devpilot.execution.repository.ExecutionJobRepository;
+import com.devpilot.execution.entity.ExecutionStatus;
+import com.devpilot.execution.runner.SandboxRunner;
 import com.devpilot.github.repository.WorkspaceRepositoryRepository;
 import com.devpilot.intelligence.entity.RepositoryAnalysis;
 import com.devpilot.intelligence.repository.RepositoryAnalysisRepository;
@@ -34,6 +36,7 @@ public class ExecutionService {
     private final WorkspaceRepositoryRepository workspaceRepositoryRepository;
     private final RepositoryAnalysisRepository analysisRepository;
     private final ObjectMapper objectMapper;
+    private final SandboxRunner sandboxRunner;
 
     public ExecutionService(ExecutionJobRepository executionRepository,
             CodingTaskRepository taskRepository, TaskEventRepository taskEventRepository,
@@ -41,7 +44,7 @@ public class ExecutionService {
             ApplicationEventPublisher eventPublisher,
             WorkspaceRepositoryRepository workspaceRepositoryRepository,
             RepositoryAnalysisRepository analysisRepository,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper, SandboxRunner sandboxRunner) {
         this.executionRepository = executionRepository;
         this.taskRepository = taskRepository;
         this.taskEventRepository = taskEventRepository;
@@ -50,6 +53,7 @@ public class ExecutionService {
         this.workspaceRepositoryRepository = workspaceRepositoryRepository;
         this.analysisRepository = analysisRepository;
         this.objectMapper = objectMapper;
+        this.sandboxRunner = sandboxRunner;
     }
 
     @Transactional
@@ -75,6 +79,22 @@ public class ExecutionService {
                 "Execution job queued for isolated sandbox processing.", null));
         eventPublisher.publishEvent(new ExecutionRequestedEvent(job.getId()));
         return ExecutionJobResponse.from(job);
+    }
+
+    @Transactional
+    public void cancelActive(UUID taskId) {
+        for (ExecutionJob job : executionRepository.findAllByTaskIdOrderByCreatedAtDesc(taskId)) {
+            if (job.getStatus() == ExecutionStatus.QUEUED || job.getStatus() == ExecutionStatus.RUNNING) {
+                try {
+                    sandboxRunner.cancel(job.getId());
+                } catch (Exception ignored) {
+                    // Task cancellation is still persisted; worker-side timeout remains the fallback.
+                }
+                job.finish(ExecutionStatus.CANCELLED, null, null, null, false, null,
+                        "Cancelled by workspace member.");
+                executionRepository.save(job);
+            }
+        }
     }
 
     @Transactional(readOnly = true)
