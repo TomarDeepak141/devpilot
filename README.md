@@ -225,7 +225,6 @@ The web application starts on http://localhost:3000.
 - [x] Chunk 4: workspace and membership API foundation
 - [x] Chunk 5: GitHub OAuth and workspace repository integration
 - [x] Chunk 6: repository tree indexing and stack detection
-- [ ] Chunk 7: task lifecycle and agent orchestration
 - [x] Chunk 7: task lifecycle, event history, and planning provider abstraction
 - [ ] Chunk 8: isolated execution and test reporting
 - [ ] Chunk 9: human review and pull-request creation
