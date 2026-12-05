@@ -2,7 +2,7 @@
 
 DevPilot is an AI-assisted software engineering workspace. A developer connects a GitHub repository, describes an issue or feature, and reviews a proposed, tested patch before a pull request is created.
 
-## Current milestone: Chunk 13 — PR management, workspace settings, and usage dashboard
+## Current milestone: Chunk 14 — execution hardening and regression coverage
 
 The project is a modular monolith:
 - **Backend:** Java 21, Spring Boot 3, Maven
@@ -133,6 +133,12 @@ The workspace navigation includes a pull-request list, settings, and usage views
 - `GET /api/v1/workspaces/{workspaceId}/tasks/pull-requests` — list saved pull requests created from approved tasks. Each record links to its source task, repository, branch, target branch, GitHub URL, and creation time.
 - Workspace settings use the existing workspace rename, member list/add/remove, current-user profile, and GitHub connection/disconnect APIs. Adding members requires an existing DevPilot account and owner/admin access.
 - Usage analytics aggregate saved task, repository, execution, and pull-request records in the frontend. Execution duration and pass/failure counts are recorded; model token counts and provider costs are not currently persisted and are therefore not displayed.
+
+
+
+## Security hardening and regression coverage
+
+The execution worker does not use the standard tar extraction helper for repository archives. It validates every archive entry before writing: only regular files and directories are accepted; absolute paths, traversal components, duplicate paths, symbolic links, hard links, device nodes, FIFOs, sparse entries, oversized archives, and truncated file contents are rejected. Extraction writes files individually beneath a resolved temporary root. Regression tests cover traversal, absolute paths, duplicate entries, symlinks, and hard links. The worker remains privileged infrastructure because it controls the host Docker socket; deploy it only on a dedicated, isolated host and never expose its API publicly.
 
 ## Task lifecycle and planning
 
