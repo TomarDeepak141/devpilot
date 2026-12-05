@@ -14,6 +14,10 @@ public class ExecutionJob {
     @Column(name = "task_id", nullable = false)
     private UUID taskId;
 
+    @Version
+    @Column(nullable = false)
+    private long version;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private ExecutionStatus status;
