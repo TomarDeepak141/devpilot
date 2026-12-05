@@ -91,6 +91,7 @@ public class GitHubService {
 
     @Transactional
     public GitHubConnectionResponse callback(String code, String state) {
+        requireOAuthConfiguration();
         if (code == null || code.isBlank() || state == null || state.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "GitHub authorization code and state are required.");
         }
@@ -142,7 +143,7 @@ public class GitHubService {
         GitHubConnection connection = requireConnection(userId);
         String token = tokenCipher.decrypt(connection.getEncryptedAccessToken());
         List<?> remote = restClient.get().uri(GITHUB_API + "/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member")
-                .headers(h -> h.setBearerAuth(token)).accept(MediaType.APPLICATION_JSON)
+                .headers(h -> { h.setBearerAuth(token); h.set("X-GitHub-Api-Version", "2022-11-28"); }).accept(MediaType.APPLICATION_JSON)
                 .retrieve().body(List.class);
         if (remote == null) return List.of();
         List<GitHubRepositoryResponse> result = new ArrayList<>();
