@@ -81,4 +81,5 @@ public class PullRequestRecord {
     public String getBaseBranch() { return baseBranch; }
     public String getHeadCommitSha() { return headCommitSha; }
     public String getState() { return state; }
+    public Instant getCreatedAt() { return createdAt; }
 }
