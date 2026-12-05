@@ -6,6 +6,7 @@ import java.util.UUID;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.devpilot.github.entity.WorkspaceRepository;
+import com.devpilot.execution.service.ExecutionService;
 import com.devpilot.github.repository.WorkspaceRepositoryRepository;
 import com.devpilot.intelligence.entity.RepositoryAnalysis;
 import com.devpilot.intelligence.entity.RepositoryFile;
@@ -38,13 +39,15 @@ public class TaskService {
     private final RepositoryFileRepository fileRepository;
     private final TaskPlanningProvider planningProvider;
     private final ObjectMapper objectMapper;
+    private final ExecutionService executionService;
 
     public TaskService(CodingTaskRepository taskRepository, TaskEventRepository eventRepository,
             WorkspaceRepositoryRepository workspaceRepositoryRepository,
             WorkspaceMembershipRepository membershipRepository,
             RepositoryAnalysisRepository analysisRepository,
             RepositoryFileRepository fileRepository,
-            TaskPlanningProvider planningProvider, ObjectMapper objectMapper) {
+            TaskPlanningProvider planningProvider, ObjectMapper objectMapper,
+            ExecutionService executionService) {
         this.taskRepository = taskRepository;
         this.eventRepository = eventRepository;
         this.workspaceRepositoryRepository = workspaceRepositoryRepository;
@@ -53,6 +56,7 @@ public class TaskService {
         this.fileRepository = fileRepository;
         this.planningProvider = planningProvider;
         this.objectMapper = objectMapper;
+        this.executionService = executionService;
     }
 
     @Transactional
@@ -113,7 +117,8 @@ public class TaskService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, exception.getMessage());
         }
         taskRepository.save(task);
-        addEvent(task, "TASK_STARTED", "Task marked in progress; execution engine integration is pending.", null);
+        addEvent(task, "TASK_STARTED", "Task marked in progress; isolated execution is being queued.", null);
+        executionService.submit(userId, workspaceId, taskId);
         return TaskResponse.from(task);
     }
 
