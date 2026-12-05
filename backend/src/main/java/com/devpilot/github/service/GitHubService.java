@@ -1,6 +1,5 @@
 package com.devpilot.github.service;
 
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -10,7 +9,6 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -150,10 +148,9 @@ public class GitHubService {
         List<GitHubRepositoryResponse> result = new ArrayList<>();
         for (Object item : remote) {
             if (!(item instanceof Map<?, ?> repo)) continue;
-            Map<?, ?> owner = repo.get("owner") instanceof Map<?, ?> map ? map : Map.of();
-            String fullName = String.valueOf(repo.getOrDefault("full_name", ""));
-            String htmlUrl = String.valueOf(repo.getOrDefault("html_url", ""));
-            String defaultBranch = String.valueOf(repo.getOrDefault("default_branch", "main"));
+            String fullName = repo.get("full_name") == null ? "" : repo.get("full_name").toString();
+            String htmlUrl = repo.get("html_url") == null ? "" : repo.get("html_url").toString();
+            String defaultBranch = repo.get("default_branch") == null ? "main" : repo.get("default_branch").toString();
             result.add(new GitHubRepositoryResponse(((Number) repo.get("id")).longValue(), fullName,
                     htmlUrl, defaultBranch, Boolean.TRUE.equals(repo.get("private")),
                     repo.get("description") == null ? null : repo.get("description").toString(),
