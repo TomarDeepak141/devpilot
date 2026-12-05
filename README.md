@@ -2,7 +2,7 @@
 
 DevPilot is an AI-assisted software engineering workspace. A developer connects a GitHub repository, describes an issue or feature, and reviews a proposed, tested patch before a pull request is created.
 
-## Current milestone: Chunk 5 — GitHub integration
+## Current milestone: Chunk 6 — repository intelligence
 
 The project is a modular monolith:
 - **Backend:** Java 21, Spring Boot 3, Maven
@@ -91,6 +91,19 @@ OAuth requests ask for `repo` and `read:user` scopes so DevPilot can inspect pri
 - `DELETE /api/v1/integrations/github/workspaces/{workspaceId}/repositories/{repositoryId}` — detach a repository (owner/admin only).
 
 GitHub OAuth is unavailable until the OAuth App and encryption key are configured. Repository discovery currently returns the first 100 updated repositories; pagination is a follow-up improvement. Disconnecting a GitHub account removes its stored token but does not delete workspace repository records.
+
+## Repository intelligence
+
+Repository indexing uses the GitHub Git Trees API with the connected user's encrypted OAuth token. It records the indexed commit/tree SHA, file paths, blob SHAs, sizes, and inferred languages; it also detects common project tooling and suggests build/test commands from repository markers. No repository code is executed during indexing.
+
+- `POST /api/v1/workspaces/{workspaceId}/repositories/{repositoryId}/intelligence/index` — index the connected repository's default branch (synchronous; returns the analysis).
+- `GET /api/v1/workspaces/{workspaceId}/repositories/{repositoryId}/intelligence` — retrieve the latest analysis.
+- `GET /api/v1/workspaces/{workspaceId}/repositories/{repositoryId}/intelligence/files` — list up to 200 indexed paths.
+- `GET /api/v1/workspaces/{workspaceId}/repositories/{repositoryId}/intelligence/files?q=controller` — search indexed paths by substring.
+
+Indexing requires workspace membership, a connected GitHub account, and a repository already attached to that workspace. Each index run refreshes the stored file index and analysis. Indexing is capped at 10,000 files; the response indicates when GitHub or the cap truncated the tree. Language and framework detection is heuristic and based on file extensions and common marker files, not a full compiler/AST analysis.
+
+Isolated cloning, source-content parsing, semantic embeddings, and execution of build/test commands are deliberately deferred to later milestones. Never execute untrusted repository scripts in the API process.
 
 ## Authentication API
 
@@ -197,7 +210,7 @@ The web application starts on http://localhost:3000.
 - [x] Chunk 3: identity and authentication implementation
 - [x] Chunk 4: workspace and membership API foundation
 - [x] Chunk 5: GitHub OAuth and workspace repository integration
-- [ ] Chunk 6: repository intelligence
+- [x] Chunk 6: repository tree indexing and stack detection
 - [ ] Chunk 7: task lifecycle and agent orchestration
 - [ ] Chunk 8: isolated execution and test reporting
 - [ ] Chunk 9: human review and pull-request creation
