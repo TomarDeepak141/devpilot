@@ -22,6 +22,10 @@ app:
   execution:
     runner-url: ${DEVPILOT_RUNNER_URL:http://localhost:8090}
     runner-token: ${DEVPILOT_RUNNER_TOKEN:}
+  agent:
+    llm:
+      base-url: ${DEVPILOT_LLM_BASE_URL:https://api.openai.com/v1}
+      model: ${DEVPILOT_LLM_MODEL:gpt-4.1-mini}
   security:
     jwt:
       # Generate with: openssl rand -base64 32
