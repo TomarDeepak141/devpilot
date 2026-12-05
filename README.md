@@ -2,12 +2,13 @@
 
 DevPilot is an AI-assisted software engineering workspace. A developer connects a GitHub repository, describes an issue or feature, and reviews a proposed, tested patch before a pull request is created.
 
-## Current milestone: Chunk 1 — project foundation
+## Current milestone: Chunk 2 — database foundation
 
-This repository starts as a modular monolith with:
+The project is a modular monolith:
 - **Backend:** Java 21, Spring Boot 3, Maven
 - **Frontend:** Next.js App Router, React, TypeScript
-- **Infrastructure:** PostgreSQL 16 and Docker Compose
+- **Database:** PostgreSQL 16, Flyway migrations, Spring Data JPA
+- **Infrastructure:** Docker Compose
 
 Redis, Kafka, vector search, and AI-agent workflows are intentionally deferred until the core application foundation is working.
 
@@ -15,7 +16,7 @@ Redis, Kafka, vector search, and AI-agent workflows are intentionally deferred u
 
 ```text
 devpilot/
-├── backend/       Spring Boot API
+├── backend/       Spring Boot API and database migrations
 ├── frontend/      Next.js web application
 ├── docker-compose.yml
 ├── .env.example
@@ -25,19 +26,19 @@ devpilot/
 ## Prerequisites
 
 - Java 21
-- Maven 3.9+ (or use the Maven wrapper when added)
+- Maven 3.9+
 - Node.js 20+
 - npm
 - Docker Desktop / Docker Engine with Compose
 
-## Run PostgreSQL
+## Start PostgreSQL
 
 ```bash
 cp .env.example .env
 docker compose up -d postgres
 ```
 
-The database is available on localhost:5432. Defaults are for local development only; change them before using any shared environment.
+The local database listens on localhost:5432. The credentials in `.env.example` are for local development only.
 
 ## Run the backend
 
@@ -46,9 +47,18 @@ cd backend
 mvn spring-boot:run
 ```
 
-The API starts on http://localhost:8080.
+Flyway applies versioned migrations at startup. Hibernate validates the mapped schema; it does not create or modify tables.
 
 - Health: `GET http://localhost:8080/api/v1/health`
+
+## Run backend tests
+
+```bash
+cd backend
+mvn test
+```
+
+The database integration test uses Testcontainers and requires Docker. It is configured to skip when Docker is unavailable.
 
 ## Run the frontend
 
@@ -60,22 +70,32 @@ npm run dev
 
 The web application starts on http://localhost:3000.
 
-## Configuration
+## Database conventions
 
-Copy `.env.example` to `.env` for Docker Compose. The frontend uses `NEXT_PUBLIC_API_BASE_URL` (defaults to `http://localhost:8080/api/v1`). Backend database settings can be overridden with Spring environment variables; see `backend/src/main/resources/application.yml`.
+- PostgreSQL is the source of truth.
+- Every schema change is a new Flyway migration under `backend/src/main/resources/db/migration`.
+- Never edit a migration after it has been applied; add a new migration instead.
+- Primary keys use UUIDs.
+- Timestamps are stored with time zone and application operations use UTC.
+- Foreign keys and unique constraints enforce data integrity in the database.
+- Hibernate uses `ddl-auto: validate`; schema changes belong in Flyway, not Hibernate auto-DDL.
+
+## Current identity tables
+
+- `users`: account identity, normalized unique email, password hash, display name, and audit timestamps.
+- `refresh_tokens`: SHA-256 token hash, owner, expiry, revocation timestamp, and creation timestamp. Raw refresh tokens must never be persisted.
 
 ## Engineering principles
 
 1. Keep the first release a modular monolith.
-2. PostgreSQL is the source of truth.
-3. Persist workflow state before adding asynchronous orchestration.
-4. Treat generated code as untrusted; execution must eventually happen in a constrained isolated environment.
-5. Require explicit human approval before publishing a pull request.
+2. Persist workflow state before adding asynchronous orchestration.
+3. Treat generated code as untrusted; execution must eventually happen in a constrained isolated environment.
+4. Require explicit human approval before publishing a pull request.
 
 ## Milestones
 
 - [x] Chunk 1: repository and application bootstrap
-- [ ] Chunk 2: PostgreSQL schema and Flyway migrations
+- [x] Chunk 2: PostgreSQL schema, Flyway, JPA persistence foundation
 - [ ] Chunk 3: identity and authentication
 - [ ] Chunk 4: workspaces and membership
 - [ ] Chunk 5: GitHub integration
