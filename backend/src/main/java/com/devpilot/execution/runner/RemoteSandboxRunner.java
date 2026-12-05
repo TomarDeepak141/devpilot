@@ -25,6 +25,15 @@ public class RemoteSandboxRunner implements SandboxRunner {
     }
 
     @Override
+    public void cancel(java.util.UUID executionId) {
+        if (runnerUrl.isBlank() || runnerToken.isBlank()) return;
+        restClient.delete()
+                .uri(runnerUrl.replaceAll("/+$", "") + "/v1/executions/" + executionId)
+                .headers(headers -> headers.setBearerAuth(runnerToken))
+                .retrieve().toBodilessEntity();
+    }
+
+    @Override
     public ExecutionResult execute(SandboxExecutionRequest request, String githubAccessToken) {
         if (runnerUrl.isBlank() || runnerToken.isBlank()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
