@@ -1,4 +1,5 @@
 import hmac
+import difflib
 import io
 import os
 import tarfile
@@ -41,6 +42,11 @@ IMAGES = {
 }
 
 
+class PatchFile(BaseModel):
+    path: str = Field(min_length=1, max_length=500)
+    content: str = Field(max_length=100_000)
+
+
 class ExecutionRequest(BaseModel):
     executionId: UUID
     taskId: UUID
@@ -54,6 +60,41 @@ class ExecutionRequest(BaseModel):
     timeoutSeconds: int = Field(default=900, ge=30, le=900)
     memoryLimitMb: int = Field(default=1024, ge=256, le=4096)
     cpuLimit: int = Field(default=1, ge=1, le=2)
+    patchFiles: list[PatchFile] = Field(default_factory=list, max_length=30)
+
+
+
+def apply_patch_files(source: Path, patch_files: list[PatchFile]) -> str:
+    total_bytes = sum(len(item.content.encode("utf-8")) for item in patch_files)
+    if total_bytes > 1_000_000:
+        raise ValueError("Generated patch exceeds the 1 MB worker limit")
+    diff_lines: list[str] = []
+    root = source.resolve()
+    for item in patch_files:
+        relative = Path(item.path)
+        if relative.is_absolute() or "\\" in item.path or any(part in ("", ".", "..") for part in relative.parts):
+            raise ValueError("Generated patch contains an unsafe file path")
+        target = (root / relative).resolve()
+        if root not in target.parents:
+            raise ValueError("Generated patch path escapes the repository")
+        if target.exists() and (target.is_symlink() or not target.is_file()):
+            raise ValueError("Generated patch cannot replace a symlink or special file")
+        parent = target.parent
+        parent.mkdir(parents=True, exist_ok=True)
+        cursor = parent
+        while cursor != root:
+            if cursor.is_symlink():
+                raise ValueError("Generated patch path traverses a symlink")
+            cursor = cursor.parent
+        before = target.read_text(encoding="utf-8").splitlines(keepends=True) if target.exists() else []
+        after_text = item.content
+        if after_text and not after_text.endswith("\\n"):
+            after_text += "\\n"
+        after = after_text.splitlines(keepends=True)
+        diff_lines.extend(difflib.unified_diff(before, after, fromfile="a/" + item.path,
+                                               tofile="b/" + item.path))
+        target.write_text(after_text, encoding="utf-8")
+    return "".join(diff_lines)
 
 
 @app.get("/health")
@@ -219,6 +260,7 @@ def execute(
         client = docker.from_env()
         with tempfile.TemporaryDirectory(prefix="devpilot-") as temporary:
             source = safe_extract(bytes(archive), Path(temporary))
+            patch_diff = apply_patch_files(source, request.patchFiles)
             commands = request.buildCommands + request.testCommands
             if not commands:
                 stdout_parts.append("No supported build or test commands were detected. No validation was run.")
@@ -256,4 +298,5 @@ def execute(
         "stdout": "\n".join(stdout_parts)[-MAX_OUTPUT_CHARS:],
         "stderr": "\n".join(stderr_parts)[-MAX_OUTPUT_CHARS:],
         "failureReason": failure_reason,
+        "patchDiff": patch_diff if "patch_diff" in locals() else "",
     }
