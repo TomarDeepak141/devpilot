@@ -98,26 +98,18 @@ public class ExecutionWorker {
             executionRepository.save(job);
 
             if (task.getStatus() == TaskStatus.IN_PROGRESS) {
-                if (status == ExecutionStatus.SUCCEEDED) {
-                    task.requireReview();
-                    taskRepository.save(task);
-                    eventRepository.save(new TaskEvent(task.getId(), "REVIEW_REQUIRED",
-                            "Build and test commands completed. The proposed changes are ready for review.", null));
-                } else {
-                    task.fail(result.failureReason() == null ? "Sandbox execution did not complete successfully."
-                            : result.failureReason());
-                    taskRepository.save(task);
-                    eventRepository.save(new TaskEvent(task.getId(), "TASK_FAILED",
-                            "Sandbox execution failed or timed out.", null));
-                }
+                String eventType = status == ExecutionStatus.SUCCEEDED
+                        ? "BASELINE_VALIDATION_PASSED" : "BASELINE_VALIDATION_FAILED";
+                String message = status == ExecutionStatus.SUCCEEDED
+                        ? "Repository baseline checks completed. No task patch has been generated yet."
+                        : "Repository baseline checks failed. The task remains open for investigation.";
+                eventRepository.save(new TaskEvent(task.getId(), eventType, message, null));
             }
         } catch (Exception exception) {
-            job.finish(ExecutionStatus.FAILED, null, null, null, false, null,
-                    safeMessage(exception));
-            executionRepository.save(job);
-            if (task.getStatus() == TaskStatus.IN_PROGRESS) {
-                task.fail("Execution worker failed: " + safeMessage(exception));
-                taskRepository.save(task);
+            if (job.getStatus() == ExecutionStatus.QUEUED || job.getStatus() == ExecutionStatus.RUNNING) {
+                job.finish(ExecutionStatus.FAILED, null, null, null, false, null,
+                        safeMessage(exception));
+                executionRepository.save(job);
             }
             eventRepository.save(new TaskEvent(task.getId(), "EXECUTION_FAILED",
                     "Isolated execution could not be completed.", null));
