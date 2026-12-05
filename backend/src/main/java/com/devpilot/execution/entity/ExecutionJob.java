@@ -49,6 +49,21 @@ public class ExecutionJob {
     @Column(name = "failure_reason", columnDefinition = "text")
     private String failureReason;
 
+    @Column(name = "patch_json", columnDefinition = "text")
+    private String patchJson;
+
+    @Column(name = "patch_diff", columnDefinition = "text")
+    private String patchDiff;
+
+    @Column(name = "patch_summary", columnDefinition = "text")
+    private String patchSummary;
+
+    @Column(name = "base_commit_sha", length = 64)
+    private String baseCommitSha;
+
+    @Column(name = "proposed_branch", length = 200)
+    private String proposedBranch;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -67,6 +82,15 @@ public class ExecutionJob {
         this.status = ExecutionStatus.QUEUED;
         this.createdAt = Instant.now();
     }
+
+    public void attachPatch(String patchJson, String patchSummary, String baseCommitSha, String proposedBranch) {
+        this.patchJson = limit(patchJson, 2_000_000);
+        this.patchSummary = limit(patchSummary, 4_000);
+        this.baseCommitSha = baseCommitSha;
+        this.proposedBranch = proposedBranch;
+    }
+
+    public void setPatchDiff(String patchDiff) { this.patchDiff = limit(patchDiff, 500_000); }
 
     public void start(String runnerReference) {
         if (status != ExecutionStatus.QUEUED) throw new IllegalStateException("Execution is not queued.");
@@ -109,6 +133,11 @@ public class ExecutionJob {
     public boolean isTimedOut() { return timedOut; }
     public Long getDurationMs() { return durationMs; }
     public String getFailureReason() { return failureReason; }
+    public String getPatchJson() { return patchJson; }
+    public String getPatchDiff() { return patchDiff; }
+    public String getPatchSummary() { return patchSummary; }
+    public String getBaseCommitSha() { return baseCommitSha; }
+    public String getProposedBranch() { return proposedBranch; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getStartedAt() { return startedAt; }
     public Instant getCompletedAt() { return completedAt; }
