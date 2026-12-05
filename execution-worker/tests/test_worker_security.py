@@ -18,11 +18,11 @@ class WorkerSecurityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "src").mkdir()
-            (root / "src" / "app.py").write_text("old = True\\n", encoding="utf-8")
-            diff = apply_patch_files(root, [PatchFile(path="src/app.py", content="new = True\\n")])
+            (root / "src" / "app.py").write_text("old = True\n", encoding="utf-8")
+            diff = apply_patch_files(root, [PatchFile(path="src/app.py", content="new = True\n")])
             self.assertIn("-old = True", diff)
             self.assertIn("+new = True", diff)
-            self.assertEqual("new = True\\n", (root / "src" / "app.py").read_text(encoding="utf-8"))
+            self.assertEqual("new = True\n", (root / "src" / "app.py").read_text(encoding="utf-8"))
 
     def test_patch_rejects_path_traversal(self):
         with tempfile.TemporaryDirectory() as directory:
