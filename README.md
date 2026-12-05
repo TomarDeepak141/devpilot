@@ -61,6 +61,20 @@ Flyway applies versioned migrations at startup. Hibernate validates the mapped s
 
 - Health: `GET http://localhost:8080/api/v1/health`
 
+## Workspace API
+
+All workspace endpoints require a valid access token. A user who creates a workspace becomes its `OWNER` and is automatically added to its membership list.
+
+- `POST /api/v1/workspaces` — create a workspace with a JSON `name`.
+- `GET /api/v1/workspaces` — list the authenticated user's workspaces.
+- `GET /api/v1/workspaces/{workspaceId}` — view a workspace if you are a member.
+- `PUT /api/v1/workspaces/{workspaceId}` — rename a workspace (owner/admin only).
+- `GET /api/v1/workspaces/{workspaceId}/members` — list workspace members.
+- `POST /api/v1/workspaces/{workspaceId}/members` — add an already-registered DevPilot user by email (owner/admin only).
+- `DELETE /api/v1/workspaces/{workspaceId}/members/{memberId}` — remove a non-owner member (owner/admin only).
+
+Workspace membership is checked on every workspace-scoped request. Non-members receive a not-found response to avoid disclosing workspace existence. Invitations and role-management UI are deferred; member addition currently requires an existing DevPilot account.
+
 ## Authentication API
 
 All request and response bodies are JSON.
@@ -164,7 +178,7 @@ The web application starts on http://localhost:3000.
 - [x] Chunk 1: repository and application bootstrap
 - [x] Chunk 2: PostgreSQL schema, Flyway, JPA persistence foundation
 - [x] Chunk 3: identity and authentication implementation
-- [ ] Chunk 4: workspaces and membership
+- [x] Chunk 4: workspace and membership API foundation
 - [ ] Chunk 5: GitHub integration
 - [ ] Chunk 6: repository intelligence
 - [ ] Chunk 7: task lifecycle and agent orchestration
