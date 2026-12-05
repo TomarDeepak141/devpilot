@@ -22,9 +22,9 @@ public class OpenAiCompatiblePatchProvider implements PatchGenerationProvider {
     private final String model;
 
     public OpenAiCompatiblePatchProvider(RestClient.Builder builder, ObjectMapper objectMapper,
-            @Value("${DEVPILOT_LLM_API_KEY:}") String apiKey,
-            @Value("${DEVPILOT_LLM_BASE_URL:https://api.openai.com/v1}") String baseUrl,
-            @Value("${DEVPILOT_LLM_MODEL:gpt-4.1-mini}") String model) {
+            @Value("${app.agent.llm.api-key:}") String apiKey,
+            @Value("${app.agent.llm.base-url:https://api.openai.com/v1}") String baseUrl,
+            @Value("${app.agent.llm.model:gpt-4.1-mini}") String model) {
         this.restClient = builder.build();
         this.objectMapper = objectMapper;
         this.apiKey = apiKey;
