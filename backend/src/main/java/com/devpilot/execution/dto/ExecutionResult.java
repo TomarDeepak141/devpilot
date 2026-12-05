@@ -7,5 +7,6 @@ public record ExecutionResult(
         long durationMs,
         String stdout,
         String stderr,
-        String failureReason
+        String failureReason,
+        String patchDiff
 ) {}
