@@ -1,14 +1,12 @@
-import base64
 import hmac
 import io
 import os
-import re
-import secrets
 import tarfile
 import tempfile
 import time
 import threading
 from pathlib import Path
+from urllib.parse import quote
 from typing import Any
 from uuid import UUID
 
@@ -204,11 +202,10 @@ def execute(
 
     try:
         owner, name = request.repositoryFullName.split("/", 1)
-        url = f"https://api.github.com/repos/{owner}/{name}/tarball/{request.defaultBranch}"
-        auth_value = base64.b64encode(f"x-access-token:{x_github_access_token}".encode()).decode()
+        url = f"https://api.github.com/repos/{owner}/{name}/tarball/{quote(request.defaultBranch, safe='')}"
         with httpx.Client(timeout=60, follow_redirects=True) as http:
             with http.stream("GET", url, headers={
-                "Authorization": f"Basic {auth_value}",
+                "Authorization": f"Bearer {x_github_access_token}",
                 "Accept": "application/vnd.github+json",
                 "X-GitHub-Api-Version": "2022-11-28",
             }) as response:
