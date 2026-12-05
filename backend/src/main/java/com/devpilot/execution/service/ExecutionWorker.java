@@ -1,6 +1,9 @@
 package com.devpilot.execution.service;
 
 import java.util.List;
+import com.devpilot.agent.patch.GeneratedPatch;
+import com.devpilot.agent.patch.PatchGenerationProvider;
+import com.devpilot.agent.patch.RepositoryContextService;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -40,6 +43,8 @@ public class ExecutionWorker {
     private final GitHubTokenCipher tokenCipher;
     private final SandboxRunner sandboxRunner;
     private final ObjectMapper objectMapper;
+    private final PatchGenerationProvider patchProvider;
+    private final RepositoryContextService repositoryContextService;
 
     public ExecutionWorker(ExecutionJobRepository executionRepository,
             CodingTaskRepository taskRepository, TaskEventRepository eventRepository,
@@ -47,7 +52,8 @@ public class ExecutionWorker {
             RepositoryAnalysisRepository analysisRepository,
             GitHubConnectionRepository connectionRepository,
             GitHubTokenCipher tokenCipher, SandboxRunner sandboxRunner,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper, PatchGenerationProvider patchProvider,
+            RepositoryContextService repositoryContextService) {
         this.executionRepository = executionRepository;
         this.taskRepository = taskRepository;
         this.eventRepository = eventRepository;
@@ -57,6 +63,8 @@ public class ExecutionWorker {
         this.tokenCipher = tokenCipher;
         this.sandboxRunner = sandboxRunner;
         this.objectMapper = objectMapper;
+        this.patchProvider = patchProvider;
+        this.repositoryContextService = repositoryContextService;
     }
 
     @Async
@@ -76,12 +84,20 @@ public class ExecutionWorker {
                     .orElseThrow(() -> new IllegalStateException("The task creator's GitHub connection is missing."));
             String accessToken = tokenCipher.decrypt(connection.getEncryptedAccessToken());
 
+            RepositoryContextService.Context context = repositoryContextService.load(task);
+            GeneratedPatch patch = patchProvider.generate(task, context.summary(),
+                    task.getPlanJson(), context.files());
+            String patchJson = objectMapper.writeValueAsString(patch.files());
+            String proposedBranch = "devpilot/task-" + task.getId();
+            job.attachPatch(patchJson, patch.summary(), context.baseCommitSha(), proposedBranch);
+            executionRepository.save(job);
+
             List<String> buildCommands = parseCommands(analysis.getBuildCommandsJson());
             List<String> testCommands = parseCommands(analysis.getTestCommandsJson());
             SandboxExecutionRequest request = new SandboxExecutionRequest(job.getId(), task.getId(),
                     repository.getFullName(), repository.getDefaultBranch(), task.getTitle(),
                     task.getDescription(), task.getPlanJson(), buildCommands, testCommands,
-                    900, 1024, 1);
+                    900, 1024, 1, patch.files());
 
             job = executionRepository.findById(job.getId()).orElse(job);
             task = taskRepository.findById(task.getId()).orElse(task);
@@ -100,20 +116,32 @@ public class ExecutionWorker {
                     ? ExecutionStatus.SUCCEEDED : ExecutionStatus.FAILED);
             job.finish(status, result.stdout(), result.stderr(), result.exitCode(),
                     result.timedOut(), result.durationMs(), result.failureReason());
+            job.setPatchDiff(result.patchDiff());
             executionRepository.save(job);
 
             if (task.getStatus() == TaskStatus.IN_PROGRESS) {
-                boolean validationPassed = status == ExecutionStatus.SUCCEEDED
-                        && result.failureReason() == null;
-                String eventType = validationPassed ? "BASELINE_VALIDATION_PASSED"
-                        : (status == ExecutionStatus.SUCCEEDED ? "BASELINE_VALIDATION_SKIPPED"
-                        : "BASELINE_VALIDATION_FAILED");
-                String message = validationPassed
-                        ? "Repository baseline checks completed. No task patch has been generated yet."
-                        : (status == ExecutionStatus.SUCCEEDED
-                        ? "No supported validation command was detected; checks were skipped."
-                        : "Repository baseline checks failed. The task remains open for investigation.");
-                eventRepository.save(new TaskEvent(task.getId(), eventType, message, null));
+                boolean patchValidated = status == ExecutionStatus.SUCCEEDED
+                        && result.failureReason() == null && result.patchDiff() != null
+                        && !result.patchDiff().isBlank();
+                if (patchValidated) {
+                    task.requireReview();
+                    taskRepository.save(task);
+                    String metadata = objectMapper.writeValueAsString(java.util.Map.of(
+                            "executionId", job.getId().toString(),
+                            "patchSummary", patch.summary(),
+                            "proposedBranch", proposedBranch,
+                            "baseCommitSha", context.baseCommitSha()));
+                    eventRepository.save(new TaskEvent(task.getId(), "REVIEW_REQUIRED",
+                            "AI-generated patch passed the configured validation commands and is ready for review.",
+                            metadata));
+                } else {
+                    String eventType = status == ExecutionStatus.SUCCEEDED
+                            ? "PATCH_VALIDATION_SKIPPED" : "PATCH_VALIDATION_FAILED";
+                    String message = status == ExecutionStatus.SUCCEEDED
+                            ? "No supported validation command was detected; the generated patch was not approved for review."
+                            : "Generated patch validation failed. The task remains in progress.";
+                    eventRepository.save(new TaskEvent(task.getId(), eventType, message, null));
+                }
             }
         } catch (Exception exception) {
             job = executionRepository.findById(job.getId()).orElse(job);
