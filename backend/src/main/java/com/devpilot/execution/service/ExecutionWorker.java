@@ -100,11 +100,16 @@ public class ExecutionWorker {
             executionRepository.save(job);
 
             if (task.getStatus() == TaskStatus.IN_PROGRESS) {
-                String eventType = status == ExecutionStatus.SUCCEEDED
-                        ? "BASELINE_VALIDATION_PASSED" : "BASELINE_VALIDATION_FAILED";
-                String message = status == ExecutionStatus.SUCCEEDED
+                boolean validationPassed = status == ExecutionStatus.SUCCEEDED
+                        && result.failureReason() == null;
+                String eventType = validationPassed ? "BASELINE_VALIDATION_PASSED"
+                        : (status == ExecutionStatus.SUCCEEDED ? "BASELINE_VALIDATION_SKIPPED"
+                        : "BASELINE_VALIDATION_FAILED");
+                String message = validationPassed
                         ? "Repository baseline checks completed. No task patch has been generated yet."
-                        : "Repository baseline checks failed. The task remains open for investigation.";
+                        : (status == ExecutionStatus.SUCCEEDED
+                        ? "No supported validation command was detected; checks were skipped."
+                        : "Repository baseline checks failed. The task remains open for investigation.");
                 eventRepository.save(new TaskEvent(task.getId(), eventType, message, null));
             }
         } catch (Exception exception) {
