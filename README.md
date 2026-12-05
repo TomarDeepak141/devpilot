@@ -120,6 +120,7 @@ The worker listens only on 127.0.0.1:8090 on the host. Its authenticated API is 
 
 - GET http://localhost:8090/health — worker health check.
 - GET /api/v1/workspaces/{workspaceId}/tasks/{taskId}/executions — list execution jobs.
+- POST /api/v1/workspaces/{workspaceId}/tasks/{taskId}/executions — retry baseline validation when the task is still IN_PROGRESS and no execution is active.
 - GET /api/v1/workspaces/{workspaceId}/tasks/{taskId}/executions/{executionId} — retrieve logs, exit code, timeout and status.
 
 Execution currently performs baseline build/test checks against the repository's default branch. It does not yet generate a code patch or create a task-specific branch; therefore a successful baseline check does not move the task to REVIEW_REQUIRED. The task remains IN_PROGRESS until a later patch-generation milestone produces a diff. Containers have no network, so builds that need uncached external dependencies may fail; a controlled dependency proxy is a future improvement. Task cancellation signals the worker to stop its active container.
