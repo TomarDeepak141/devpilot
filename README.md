@@ -2,7 +2,7 @@
 
 DevPilot is an AI-assisted software engineering workspace. A developer connects a GitHub repository, describes an issue or feature, and reviews a proposed, tested patch before a pull request is created.
 
-## Current milestone: Chunk 9 — AI patch generation and review diffs
+## Current milestone: Chunk 10 — approved branch publishing and GitHub pull requests
 
 The project is a modular monolith:
 - **Backend:** Java 21, Spring Boot 3, Maven
@@ -124,7 +124,7 @@ The worker listens only on 127.0.0.1:8090 on the host. Its authenticated API is 
 - POST /api/v1/workspaces/{workspaceId}/tasks/{taskId}/executions — retry patch generation and validation when the task is still IN_PROGRESS and no execution is active.
 - GET /api/v1/workspaces/{workspaceId}/tasks/{taskId}/executions/{executionId} — retrieve logs, exit code, timeout, patch summary, proposed branch name, base commit, and unified diff.
 
-The current milestone creates and validates a proposed patch and exposes its diff for human review. It does not yet push the proposed branch or create a GitHub pull request; those actions are reserved for a separate explicit-approval workflow. If the repository changes after indexing, re-index before starting the task. Containers have no network, so builds that need uncached external dependencies may fail; a controlled dependency proxy is a future improvement. Task cancellation signals the worker to stop its active container.
+The patch pipeline creates and validates a proposed patch and exposes its diff for human review. No repository write occurs during generation or validation. Publishing happens only after an explicit approval request: DevPilot creates Git blobs, a tree and commit from the exact validated base commit, creates the proposed branch, and opens a GitHub pull request. The task is marked COMPLETED only after the pull request has been recorded successfully. If the repository changes after indexing, re-index before starting the task. Containers have no network, so builds that need uncached external dependencies may fail; a controlled dependency proxy is a future improvement. Task cancellation signals the worker to stop its active container.
 
 ## Task lifecycle and planning
 
@@ -136,9 +136,9 @@ Tasks are scoped to a workspace and one of its connected repositories. A reposit
 - `GET /api/v1/workspaces/{workspaceId}/tasks/{taskId}/events` — retrieve chronological task events.
 - `POST /api/v1/workspaces/{workspaceId}/tasks/{taskId}/start` — mark a pending task `IN_PROGRESS`, generate a repository-aware patch, and validate it in the isolated worker.
 - `POST /api/v1/workspaces/{workspaceId}/tasks/{taskId}/cancel` — cancel a non-terminal task.
-- `POST /api/v1/workspaces/{workspaceId}/tasks/{taskId}/approve` — approve a validated proposal and mark the task `COMPLETED`; this does not yet publish a branch or create a PR.
+- `POST /api/v1/workspaces/{workspaceId}/tasks/{taskId}/approve` — explicitly approve a validated proposal, publish the proposed branch, open a GitHub pull request, and return both the completed task and pull-request details.
 
-Task states are `PENDING`, `PLANNING`, `IN_PROGRESS`, `REVIEW_REQUIRED`, `COMPLETED`, `FAILED`, and `CANCELLED`. Every lifecycle transition is recorded in `task_events`. Only workspace members can access workspace tasks. Task approval cannot skip the `REVIEW_REQUIRED` state. The planner proposes steps and likely files; the patch provider generates complete file replacements from bounded repository context. The isolated worker applies and validates them. Approved branch publishing and pull-request creation are the next milestone.
+Task states are `PENDING`, `PLANNING`, `IN_PROGRESS`, `REVIEW_REQUIRED`, `COMPLETED`, `FAILED`, and `CANCELLED`. Every lifecycle transition is recorded in `task_events`. Only workspace members can access workspace tasks. Task approval cannot skip the `REVIEW_REQUIRED` state. Only the task creator or a workspace owner/admin can approve and publish. Publishing uses the task creator's encrypted GitHub connection and requires the repository's `repo` OAuth scope. The proposed branch is based on the exact commit used for validation; the target is the repository's configured default branch. Repeated approval returns the stored pull-request record instead of intentionally creating another PR. Patch publishing currently supports up to 30 complete file replacements / 1 MB; new files and updates are supported, while file deletions and preservation of executable file modes are not yet implemented. The pull-request record is persisted in Flyway migration V10.
 
 ## Authentication API
 
@@ -249,4 +249,9 @@ The web application starts on http://localhost:3000.
 - [x] Chunk 7: task lifecycle, event history, and planning provider abstraction
 - [x] Chunk 8: isolated Docker execution worker, job history, bounded logs, and cancellation
 - [x] Chunk 9: AI patch generation, isolated patch application, validation, and review diff
-- [ ] Chunk 10: approved branch publishing, GitHub pull requests, and human review workflow
+- [x] Chunk 10: approved branch publishing, GitHub pull requests, and human review workflow
+- [ ] Chunk 11: frontend foundation, authentication, workspace and repository screens
+- [ ] Chunk 12: task creation, execution timeline, diff viewer and approval UX
+- [ ] Chunk 13: pull-request views, settings and usage/observability screens
+- [ ] Chunk 14: end-to-end tests, security hardening and operational reliability
+- [ ] Chunk 15: production deployment and release
