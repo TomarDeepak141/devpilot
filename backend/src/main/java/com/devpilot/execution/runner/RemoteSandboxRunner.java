@@ -31,7 +31,8 @@ public class RemoteSandboxRunner implements SandboxRunner {
                     "The isolated execution worker is not configured. Set DEVPILOT_RUNNER_URL and DEVPILOT_RUNNER_TOKEN.");
         }
         if (!runnerUrl.startsWith("https://") && !runnerUrl.startsWith("http://localhost")
-                && !runnerUrl.startsWith("http://127.0.0.1")) {
+                && !runnerUrl.startsWith("http://127.0.0.1")
+                && !runnerUrl.startsWith("http://execution-worker")) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "The execution worker URL must use HTTPS outside localhost.");
         }
