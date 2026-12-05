@@ -6,6 +6,7 @@ import java.util.UUID;
 import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -36,7 +37,11 @@ public class GitHubController {
     }
 
     @GetMapping("/callback")
-    public GitHubConnectionResponse callback(@RequestParam String code, @RequestParam String state) {
+    public GitHubConnectionResponse callback(@RequestParam(required = false) String code,
+            @RequestParam(required = false) String state, @RequestParam(required = false) String error) {
+        if (error != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "GitHub authorization was not completed.");
+        }
         return githubService.callback(code, state);
     }
 
