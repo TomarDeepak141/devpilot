@@ -224,11 +224,11 @@ public class RepositoryIntelligenceService {
 
     private List<String> detectBuildCommands(Set<String> paths) {
         List<String> commands = new ArrayList<>();
-        if (paths.contains("mvnw")) commands.add("./mvnw -DskipTests package");
+        if (paths.contains("mvnw")) commands.add("mvn -DskipTests package");
         else if (paths.contains("pom.xml")) commands.add("mvn -DskipTests package");
-        if (paths.contains("gradlew")) commands.add("./gradlew build");
+        if (paths.contains("gradlew")) commands.add("gradle build");
         else if (paths.contains("build.gradle") || paths.contains("build.gradle.kts")) commands.add("gradle build");
-        if (paths.contains("package.json")) commands.add("npm run build (if defined in package.json)");
+        if (paths.contains("package.json")) commands.add("npm run build --if-present");
         if (paths.contains("go.mod")) commands.add("go build ./...");
         if (paths.contains("Cargo.toml")) commands.add("cargo build");
         return commands;
@@ -236,11 +236,11 @@ public class RepositoryIntelligenceService {
 
     private List<String> detectTestCommands(Set<String> paths) {
         List<String> commands = new ArrayList<>();
-        if (paths.contains("mvnw")) commands.add("./mvnw test");
+        if (paths.contains("mvnw")) commands.add("mvn test");
         else if (paths.contains("pom.xml")) commands.add("mvn test");
-        if (paths.contains("gradlew")) commands.add("./gradlew test");
+        if (paths.contains("gradlew")) commands.add("gradle test");
         else if (paths.contains("build.gradle") || paths.contains("build.gradle.kts")) commands.add("gradle test");
-        if (paths.contains("package.json")) commands.add("npm test (if defined in package.json)");
+        if (paths.contains("package.json")) commands.add("npm run test --if-present");
         if (paths.contains("pytest.ini") || paths.contains("pyproject.toml") || paths.contains("tests")) commands.add("pytest");
         if (paths.contains("go.mod")) commands.add("go test ./...");
         if (paths.contains("Cargo.toml")) commands.add("cargo test");
