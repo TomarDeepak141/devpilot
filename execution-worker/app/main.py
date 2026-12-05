@@ -52,6 +52,7 @@ class ExecutionRequest(BaseModel):
     taskId: UUID
     repositoryFullName: str = Field(pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
     defaultBranch: str = Field(min_length=1, max_length=200)
+    baseCommitSha: str = Field(pattern=r"^[0-9a-fA-F]{40,64}$")
     taskTitle: str = Field(max_length=200)
     taskDescription: str = Field(max_length=12000)
     planJson: str | None = None
@@ -244,7 +245,7 @@ def execute(
 
     try:
         owner, name = request.repositoryFullName.split("/", 1)
-        url = f"https://api.github.com/repos/{owner}/{name}/tarball/{quote(request.defaultBranch, safe='')}"
+        url = f"https://api.github.com/repos/{owner}/{name}/tarball/{quote(request.baseCommitSha, safe='')}"
         with httpx.Client(timeout=60, follow_redirects=True) as http:
             with http.stream("GET", url, headers={
                 "Authorization": f"Bearer {x_github_access_token}",
