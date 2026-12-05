@@ -220,13 +220,15 @@ The PostgreSQL integration tests use Testcontainers and require Docker. They are
 
 ## Run the frontend
 
+Copy `frontend/.env.example` to `frontend/.env.local` and set `DEVPILOT_API_URL` to the backend origin (default `http://localhost:8080`). Then run:
+
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
 
-The web application starts on http://localhost:3000.
+The web application starts on http://localhost:3000. Sign-in and registration are handled by Next.js route handlers that store access and refresh tokens in HttpOnly, SameSite cookies; the browser never receives the raw tokens. Authenticated API calls pass through a same-origin server-side proxy, which rotates refresh tokens after an expired access token. The initial UI supports account registration/sign-in, workspace creation, GitHub OAuth connection, repository selection, repository indexing, and repository removal. The GitHub OAuth callback currently completes on the backend and returns a JSON confirmation; navigate back to the workspace and refresh after authorizing GitHub.
 
 ## Database conventions
 
