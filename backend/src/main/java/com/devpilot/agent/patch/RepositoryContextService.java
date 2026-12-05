@@ -62,6 +62,21 @@ public class RepositoryContextService {
         GitHubConnection connection = connectionRepository.findByUserId(task.getCreatedBy())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED, "The task creator must reconnect GitHub."));
         String token = tokenCipher.decrypt(connection.getEncryptedAccessToken());
+        String[] parts = repository.getFullName().split("/", 2);
+        String commitUrl = "https://api.github.com/repos/" + parts[0] + "/" + parts[1]
+                + "/commits/" + org.springframework.web.util.UriUtils.encodePathSegment(
+                        repository.getDefaultBranch(), StandardCharsets.UTF_8);
+        var head = restClient.get().uri(commitUrl).headers(headers -> {
+            headers.setBearerAuth(token);
+            headers.set("X-GitHub-Api-Version", "2022-11-28");
+        }).accept(MediaType.APPLICATION_JSON).retrieve().body(java.util.Map.class);
+        if (head == null || head.get("sha") == null || !(head.get("commit") instanceof java.util.Map<?, ?> commit)
+                || !(commit.get("tree") instanceof java.util.Map<?, ?> tree)
+                || !analysis.getCommitSha().equals(tree.get("sha"))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Repository changed after indexing. Re-index it before generating a patch.");
+        }
+        String baseCommitSha = head.get("sha").toString();
         List<RepositoryFile> indexed = fileRepository.findTop200ByWorkspaceRepositoryIdOrderByPathAsc(repository.getId());
         List<String> likelyPaths = likelyPaths(task);
         List<RepositoryFile> selected = indexed.stream()
@@ -70,7 +85,6 @@ public class RepositoryContextService {
                         .thenComparing(RepositoryFile::getPath))
                 .limit(MAX_FILES).toList();
         List<SourceFileContext> sources = new ArrayList<>();
-        String[] parts = repository.getFullName().split("/", 2);
         for (RepositoryFile file : selected) {
             try {
                 String url = "https://api.github.com/repos/" + parts[0] + "/" + parts[1]
@@ -96,7 +110,7 @@ public class RepositoryContextService {
             throw new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED,
                     "No readable source files were found. Re-index the repository and retry.");
         }
-        return new Context(repository, analysis.getCommitSha(), analysis.getSummary(), sources);
+        return new Context(repository, baseCommitSha, analysis.getSummary(), sources);
     }
 
     private List<String> likelyPaths(CodingTask task) {
