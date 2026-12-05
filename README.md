@@ -2,7 +2,7 @@
 
 DevPilot is an AI-assisted software engineering workspace. A developer connects a GitHub repository, describes an issue or feature, and reviews a proposed, tested patch before a pull request is created.
 
-## Current milestone: Chunk 6 — repository intelligence
+## Current milestone: Chunk 7 — task lifecycle and agent planning
 
 The project is a modular monolith:
 - **Backend:** Java 21, Spring Boot 3, Maven
@@ -104,6 +104,20 @@ Repository indexing uses the GitHub Git Trees API with the connected user's encr
 Indexing requires workspace membership, a connected GitHub account, and a repository already attached to that workspace. Each index run refreshes the stored file index and analysis. Indexing is capped at 10,000 files; the response indicates when GitHub or the cap truncated the tree. Language and framework detection is heuristic and based on file extensions and common marker files, not a full compiler/AST analysis.
 
 Isolated cloning, source-content parsing, semantic embeddings, and execution of build/test commands are deliberately deferred to later milestones. Never execute untrusted repository scripts in the API process.
+
+## Task lifecycle and planning
+
+Tasks are scoped to a workspace and one of its connected repositories. A repository must be indexed before a task can be created. The current planner is a deterministic provider behind the `TaskPlanningProvider` interface; this establishes a replaceable boundary for a hosted LLM integration without coupling task persistence or lifecycle logic to a model vendor.
+
+- `POST /api/v1/workspaces/{workspaceId}/tasks` — create a task. JSON body: `repositoryId`, `title`, `description`. Returns a structured plan and a `PENDING` task.
+- `GET /api/v1/workspaces/{workspaceId}/tasks` — list workspace tasks.
+- `GET /api/v1/workspaces/{workspaceId}/tasks/{taskId}` — retrieve a task and its plan.
+- `GET /api/v1/workspaces/{workspaceId}/tasks/{taskId}/events` — retrieve chronological task events.
+- `POST /api/v1/workspaces/{workspaceId}/tasks/{taskId}/start` — mark a pending task `IN_PROGRESS` (execution engine integration is the next milestone).
+- `POST /api/v1/workspaces/{workspaceId}/tasks/{taskId}/cancel` — cancel a non-terminal task.
+- `POST /api/v1/workspaces/{workspaceId}/tasks/{taskId}/approve` — approve a proposal only after the execution engine moves the task to `REVIEW_REQUIRED`.
+
+Task states are `PENDING`, `PLANNING`, `IN_PROGRESS`, `REVIEW_REQUIRED`, `COMPLETED`, `FAILED`, and `CANCELLED`. Every lifecycle transition is recorded in `task_events`. Only workspace members can access workspace tasks. Task approval cannot skip the `REVIEW_REQUIRED` state. The current planning provider proposes steps and likely files from the indexed repository; it does not call an LLM, edit files, execute commands, push commits, or create pull requests.
 
 ## Authentication API
 
@@ -212,5 +226,6 @@ The web application starts on http://localhost:3000.
 - [x] Chunk 5: GitHub OAuth and workspace repository integration
 - [x] Chunk 6: repository tree indexing and stack detection
 - [ ] Chunk 7: task lifecycle and agent orchestration
+- [x] Chunk 7: task lifecycle, event history, and planning provider abstraction
 - [ ] Chunk 8: isolated execution and test reporting
 - [ ] Chunk 9: human review and pull-request creation
