@@ -52,28 +52,15 @@ public class RefreshToken {
         this.createdAt = Instant.now();
     }
 
-    public UUID getId() {
-        return id;
-    }
+    public UUID getId() { return id; }
+    public User getUser() { return user; }
+    public String getTokenHash() { return tokenHash; }
+    public Instant getExpiresAt() { return expiresAt; }
+    public Instant getRevokedAt() { return revokedAt; }
+    public Instant getCreatedAt() { return createdAt; }
 
-    public User getUser() {
-        return user;
-    }
-
-    public String getTokenHash() {
-        return tokenHash;
-    }
-
-    public Instant getExpiresAt() {
-        return expiresAt;
-    }
-
-    public Instant getRevokedAt() {
-        return revokedAt;
-    }
-
-    public Instant getCreatedAt() {
-        return createdAt;
+    public boolean isUsableAt(Instant now) {
+        return revokedAt == null && expiresAt.isAfter(now);
     }
 
     public void revoke(Instant revokedAt) {
