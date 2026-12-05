@@ -60,14 +60,15 @@ public class AuthService {
         if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
             throw new EmailAlreadyRegisteredException();
         }
+        User user;
         try {
-            User user = userRepository.saveAndFlush(
+            user = userRepository.saveAndFlush(
                     new User(normalizedEmail, passwordEncoder.encode(rawPassword), displayName.trim()));
-            return issueTokenPair(user);
         } catch (DataIntegrityViolationException exception) {
             // The unique database index also protects against concurrent registrations.
             throw new EmailAlreadyRegisteredException();
         }
+        return issueTokenPair(user);
     }
 
     @Transactional
