@@ -2,6 +2,9 @@ package com.devpilot.task.planning;
 
 import java.util.List;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import org.springframework.stereotype.Component;
 
 import com.devpilot.intelligence.entity.RepositoryAnalysis;
@@ -10,6 +13,11 @@ import com.devpilot.task.entity.CodingTask;
 
 @Component
 public class HeuristicTaskPlanningProvider implements TaskPlanningProvider {
+    private final ObjectMapper objectMapper;
+
+    public HeuristicTaskPlanningProvider(ObjectMapper objectMapper) {
+        this.objectMapper = objectMapper;
+    }
     @Override
     public TaskPlan createPlan(CodingTask task, RepositoryAnalysis analysis, List<RepositoryFile> files) {
         List<String> likelyFiles = files.stream()
@@ -43,7 +51,10 @@ public class HeuristicTaskPlanningProvider implements TaskPlanningProvider {
 
     private List<String> safeCommandList(String json) {
         if (json == null || json.isBlank() || "[]".equals(json.trim())) return List.of();
-        // The analysis JSON is intentionally returned as a hint, not executed here.
-        return List.of(json);
+        try {
+            return objectMapper.readValue(json, new TypeReference<List<String>>() {});
+        } catch (Exception ignored) {
+            return List.of();
+        }
     }
 }
