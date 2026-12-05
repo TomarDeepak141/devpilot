@@ -28,6 +28,17 @@ services:
       - "127.0.0.1:${RUNNER_PORT:-8090}:8090"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    mem_limit: 512m
+    cpus: 1.0
+    init: true
 
 volumes:
   devpilot-postgres-data:
