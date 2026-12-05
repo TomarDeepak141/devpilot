@@ -113,21 +113,52 @@ def require_runner_token(authorization: str | None) -> None:
 
 
 def safe_extract(archive: bytes, destination: Path) -> Path:
+    """Extract only regular files and directories without trusting tar paths."""
     with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tar:
         members = tar.getmembers()
         if len(members) > 100_000:
             raise ValueError("Repository archive contains too many entries")
-        if sum(member.size for member in members) > MAX_EXTRACTED_BYTES:
+        if sum(member.size for member in members if member.isfile()) > MAX_EXTRACTED_BYTES:
             raise ValueError("Repository archive expands beyond the 1 GiB worker limit")
+
         root = destination.resolve()
+        seen: set[str] = set()
         for member in members:
-            target = (destination / member.name).resolve()
-            if root not in target.parents and target != root:
+            name = member.name
+            relative = Path(name)
+            if (not name or "\\" in name or relative.is_absolute()
+                    or any(part in ("", ".", "..") for part in relative.parts)):
                 raise ValueError("Archive path traversal detected")
-            if member.issym() or member.islnk() or member.isdev() or member.isfifo():
+            normalized = relative.as_posix().rstrip("/")
+            if normalized in seen:
+                raise ValueError("Archive contains duplicate paths")
+            seen.add(normalized)
+            target = (root / relative).resolve()
+            if target != root and root not in target.parents:
+                raise ValueError("Archive path traversal detected")
+            if not (member.isdir() or member.isfile()) or member.issym() or member.islnk():
                 raise ValueError("Unsupported special file in repository archive")
-        tar.extractall(destination, members=members)
-    children = [p for p in destination.iterdir() if p.is_dir()]
+            if getattr(member, "sparse", None):
+                raise ValueError("Sparse files are not supported in repository archives")
+
+            if member.isdir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+
+            target.parent.mkdir(parents=True, exist_ok=True)
+            source = tar.extractfile(member)
+            if source is None:
+                raise ValueError("Could not read repository archive entry")
+            with source, target.open("xb") as output:
+                remaining = member.size
+                while remaining:
+                    chunk = source.read(min(1024 * 1024, remaining))
+                    if not chunk:
+                        raise ValueError("Truncated repository archive entry")
+                    output.write(chunk)
+                    remaining -= len(chunk)
+
+    children = [p for p in root.iterdir() if p.is_dir()]
     if len(children) != 1:
         raise ValueError("Unexpected GitHub archive layout")
     return children[0]
