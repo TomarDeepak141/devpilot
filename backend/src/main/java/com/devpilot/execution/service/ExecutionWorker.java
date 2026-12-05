@@ -90,6 +90,8 @@ public class ExecutionWorker {
 
             // The GitHub token is sent only in a TLS-protected request header and is never persisted in the job.
             ExecutionResult result = sandboxRunner.execute(request, accessToken);
+            job = executionRepository.findById(job.getId()).orElse(job);
+            if (job.getStatus() != ExecutionStatus.RUNNING) return;
             ExecutionStatus status = result.timedOut() ? ExecutionStatus.TIMED_OUT
                     : (result.exitCode() != null && result.exitCode() == 0
                     ? ExecutionStatus.SUCCEEDED : ExecutionStatus.FAILED);
@@ -106,6 +108,7 @@ public class ExecutionWorker {
                 eventRepository.save(new TaskEvent(task.getId(), eventType, message, null));
             }
         } catch (Exception exception) {
+            job = executionRepository.findById(job.getId()).orElse(job);
             if (job.getStatus() == ExecutionStatus.QUEUED || job.getStatus() == ExecutionStatus.RUNNING) {
                 job.finish(ExecutionStatus.FAILED, null, null, null, false, null,
                         safeMessage(exception));
