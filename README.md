@@ -2,7 +2,7 @@
 
 DevPilot is an AI-assisted software engineering workspace. A developer connects a GitHub repository, describes an issue or feature, and reviews a proposed, tested patch before a pull request is created.
 
-## Current milestone: Chunk 8 — isolated execution and baseline validation
+## Current milestone: Chunk 9 — AI patch generation and review diffs
 
 The project is a modular monolith:
 - **Backend:** Java 21, Spring Boot 3, Maven
@@ -107,7 +107,7 @@ Isolated cloning, source-content parsing, semantic embeddings, and execution of 
 
 ## Isolated execution worker
 
-The backend queues an execution job when a task is started. The worker fetches a bounded GitHub source archive, then runs only repository-detected build/test commands inside disposable Docker containers. The worker does not execute repository scripts in the Spring Boot process.
+The backend queues an execution job when a task is started. It loads a bounded set of indexed source files from GitHub, asks the configured OpenAI-compatible model for complete file replacements, and sends the patch to the isolated worker. The worker fetches the exact indexed commit, applies the patch, and runs only allowlisted build/test commands inside disposable Docker containers. The worker does not execute repository scripts in the Spring Boot process.
 
 Local setup:
 
@@ -246,4 +246,5 @@ The web application starts on http://localhost:3000.
 - [x] Chunk 6: repository tree indexing and stack detection
 - [x] Chunk 7: task lifecycle, event history, and planning provider abstraction
 - [x] Chunk 8: isolated Docker execution worker, job history, bounded logs, and cancellation
-- [ ] Chunk 9: AI patch generation, diff review, and pull-request creation
+- [x] Chunk 9: AI patch generation, isolated patch application, validation, and review diff
+- [ ] Chunk 10: approved branch publishing, GitHub pull requests, and human review workflow
