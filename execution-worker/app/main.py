@@ -88,8 +88,8 @@ def apply_patch_files(source: Path, patch_files: list[PatchFile]) -> str:
             cursor = cursor.parent
         before = target.read_text(encoding="utf-8").splitlines(keepends=True) if target.exists() else []
         after_text = item.content
-        if after_text and not after_text.endswith("\\n"):
-            after_text += "\\n"
+        if after_text and not after_text.endswith("\n"):
+            after_text += "\n"
         after = after_text.splitlines(keepends=True)
         diff_lines.extend(difflib.unified_diff(before, after, fromfile="a/" + item.path,
                                                tofile="b/" + item.path))
