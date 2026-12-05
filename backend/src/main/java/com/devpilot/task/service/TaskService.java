@@ -186,7 +186,7 @@ public class TaskService {
         eventRepository.save(new TaskEvent(task.getId(), type, message, metadata));
     }
 
-    private String safeMessage(RuntimeException exception) {
+    private String safeMessage(Exception exception) {
         String message = exception.getMessage();
         return message == null ? exception.getClass().getSimpleName()
                 : message.substring(0, Math.min(message.length(), 500));
