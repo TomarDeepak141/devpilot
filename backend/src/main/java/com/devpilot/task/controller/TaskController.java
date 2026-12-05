@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import com.devpilot.task.dto.CreateTaskRequest;
 import com.devpilot.task.dto.TaskEventResponse;
+import com.devpilot.task.dto.TaskApprovalResponse;
 import com.devpilot.task.dto.TaskResponse;
 import com.devpilot.task.service.TaskService;
 
@@ -62,7 +63,7 @@ public class TaskController {
     }
 
     @PostMapping("/{taskId}/approve")
-    public TaskResponse approve(@PathVariable UUID workspaceId, @PathVariable UUID taskId,
+    public TaskApprovalResponse approve(@PathVariable UUID workspaceId, @PathVariable UUID taskId,
             Authentication authentication) {
         return taskService.approve(currentUserId(authentication), workspaceId, taskId);
     }
