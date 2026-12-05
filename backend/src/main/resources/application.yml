@@ -24,6 +24,7 @@ app:
     runner-token: ${DEVPILOT_RUNNER_TOKEN:}
   agent:
     llm:
+      api-key: ${DEVPILOT_LLM_API_KEY:}
       base-url: ${DEVPILOT_LLM_BASE_URL:https://api.openai.com/v1}
       model: ${DEVPILOT_LLM_MODEL:gpt-4.1-mini}
   security:
