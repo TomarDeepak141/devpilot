@@ -19,6 +19,9 @@ spring:
           time_zone: UTC
 
 app:
+  execution:
+    runner-url: ${DEVPILOT_RUNNER_URL:http://localhost:8090}
+    runner-token: ${DEVPILOT_RUNNER_TOKEN:}
   security:
     jwt:
       # Generate with: openssl rand -base64 32
