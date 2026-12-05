@@ -5,6 +5,13 @@ const API_URL = (process.env.DEVPILOT_API_URL ?? "http://localhost:8080").replac
 const ACCESS_COOKIE = "devpilot_access";
 const REFRESH_COOKIE = "devpilot_refresh";
 
+function clearSession(response: NextResponse) {
+  const options = { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" as const, path: "/", maxAge: 0 };
+  response.cookies.set(ACCESS_COOKIE, "", options);
+  response.cookies.set(REFRESH_COOKIE, "", options);
+  return response;
+}
+
 export async function POST(request: NextRequest, context: { params: Promise<{ action: string }> }) {
   const { action } = await context.params;
   if (!["login", "register", "logout"].includes(action)) {
@@ -12,38 +19,43 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
   }
 
   const jar = await cookies();
-  const refreshToken = jar.get(REFRESH_COOKIE)?.value;
-  const input = action === "logout"
-    ? { refreshToken: refreshToken ?? "" }
-    : await request.json();
-
-  try {
-    let payload: Record<string, unknown> = {};
-    if (action !== "logout" || refreshToken) {
-      const upstream = await fetch(`${API_URL}/api/v1/auth/${action}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(input),
-        cache: "no-store",
-      });
-      payload = await upstream.json().catch(() => ({}));
-      if (!upstream.ok && action !== "logout") {
-        return NextResponse.json(
-          { message: payload.message ?? payload.error ?? "Authentication failed." },
-          { status: upstream.status },
-        );
+  if (action === "logout") {
+    const refreshToken = jar.get(REFRESH_COOKIE)?.value;
+    if (refreshToken) {
+      try {
+        await fetch(`${API_URL}/api/v1/auth/logout`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refreshToken }),
+          cache: "no-store",
+        });
+      } catch {
+        // Clear the browser session even when the backend cannot be reached.
       }
     }
+    return clearSession(NextResponse.json({ message: "Signed out." }));
+  }
 
-    const response = NextResponse.json(action === "logout"
-      ? { message: "Signed out." }
-      : { user: payload.user, accessTokenExpiresIn: payload.accessTokenExpiresIn });
-    if (action === "logout") {
-      response.cookies.set(ACCESS_COOKIE, "", { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 0 });
-      response.cookies.set(REFRESH_COOKIE, "", { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 0 });
-      return response;
+  try {
+    const input = await request.json();
+    const upstream = await fetch(`${API_URL}/api/v1/auth/${action}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+      cache: "no-store",
+    });
+    const payload = await upstream.json().catch(() => ({}));
+    if (!upstream.ok) {
+      return NextResponse.json(
+        { message: payload.message ?? payload.error ?? "Authentication failed." },
+        { status: upstream.status },
+      );
     }
 
+    const response = NextResponse.json({
+      user: payload.user,
+      accessTokenExpiresIn: payload.accessTokenExpiresIn,
+    });
     const secure = process.env.NODE_ENV === "production";
     response.cookies.set(ACCESS_COOKIE, String(payload.accessToken), {
       httpOnly: true, secure, sameSite: "lax", path: "/",
