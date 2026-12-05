@@ -63,6 +63,43 @@ class WorkerSecurityTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 safe_extract(payload.getvalue(), Path(directory))
 
+    def test_archive_rejects_duplicate_paths(self):
+        payload = io.BytesIO()
+        with tarfile.open(fileobj=payload, mode="w:gz") as archive:
+            for _ in range(2):
+                info = tarfile.TarInfo("repo/file.txt")
+                data = b"content"
+                info.size = len(data)
+                archive.addfile(info, io.BytesIO(data))
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(ValueError):
+                safe_extract(payload.getvalue(), Path(directory))
+
+    def test_archive_rejects_absolute_paths(self):
+        payload = io.BytesIO()
+        with tarfile.open(fileobj=payload, mode="w:gz") as archive:
+            info = tarfile.TarInfo("/tmp/escape.txt")
+            data = b"bad"
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(ValueError):
+                safe_extract(payload.getvalue(), Path(directory))
+
+    def test_archive_rejects_hard_links(self):
+        payload = io.BytesIO()
+        with tarfile.open(fileobj=payload, mode="w:gz") as archive:
+            root = tarfile.TarInfo("repo/")
+            root.type = tarfile.DIRTYPE
+            archive.addfile(root)
+            link = tarfile.TarInfo("repo/linked")
+            link.type = tarfile.LNKTYPE
+            link.linkname = "repo/original"
+            archive.addfile(link)
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(ValueError):
+                safe_extract(payload.getvalue(), Path(directory))
+
 
 if __name__ == "__main__":
     unittest.main()
