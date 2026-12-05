@@ -1,0 +1,207 @@
+import base64
+import hmac
+import io
+import os
+import re
+import secrets
+import tarfile
+import tempfile
+import time
+from pathlib import Path
+from typing import Any
+from uuid import UUID
+
+import docker
+import httpx
+from fastapi import FastAPI, Header, HTTPException
+from pydantic import BaseModel, Field
+
+app = FastAPI(title="DevPilot Isolated Execution Worker", docs_url=None, redoc_url=None)
+RUNNER_TOKEN = os.environ.get("DEVPILOT_RUNNER_TOKEN", "")
+MAX_ARCHIVE_BYTES = 250 * 1024 * 1024
+MAX_OUTPUT_CHARS = 180_000
+COMMAND_TIMEOUT_SECONDS = 900
+ALLOWED_COMMAND_PREFIXES = (
+    "./mvnw ", "mvn ", "./gradlew ", "gradle ", "npm run build",
+    "npm test", "pytest", "go build ", "go test ", "cargo build",
+    "cargo test",
+)
+IMAGES = {
+    "mvn": "maven:3.9-eclipse-temurin-21",
+    "./mvnw": "maven:3.9-eclipse-temurin-21",
+    "gradle": "gradle:8.12-jdk21",
+    "./gradlew": "gradle:8.12-jdk21",
+    "npm": "node:22-bookworm",
+    "pytest": "python:3.12-slim",
+    "go": "golang:1.24",
+    "cargo": "rust:1.85",
+}
+
+
+class ExecutionRequest(BaseModel):
+    executionId: UUID
+    taskId: UUID
+    repositoryFullName: str = Field(pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+    defaultBranch: str = Field(min_length=1, max_length=200)
+    taskTitle: str = Field(max_length=200)
+    taskDescription: str = Field(max_length=12000)
+    planJson: str | None = None
+    buildCommands: list[str] = Field(default_factory=list, max_length=10)
+    testCommands: list[str] = Field(default_factory=list, max_length=10)
+    timeoutSeconds: int = Field(default=900, ge=30, le=900)
+    memoryLimitMb: int = Field(default=1024, ge=256, le=4096)
+    cpuLimit: int = Field(default=1, ge=1, le=2)
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+def require_runner_token(authorization: str | None) -> None:
+    if not RUNNER_TOKEN:
+        raise HTTPException(status_code=503, detail="Worker authentication is not configured")
+    expected = f"Bearer {RUNNER_TOKEN}"
+    if not authorization or not hmac.compare_digest(authorization, expected):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+
+def safe_extract(archive: bytes, destination: Path) -> Path:
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tar:
+        members = tar.getmembers()
+        if len(members) > 100_000:
+            raise ValueError("Repository archive contains too many entries")
+        root = destination.resolve()
+        for member in members:
+            target = (destination / member.name).resolve()
+            if root not in target.parents and target != root:
+                raise ValueError("Archive path traversal detected")
+            if member.issym() or member.islnk() or member.isdev() or member.isfifo():
+                raise ValueError("Unsupported special file in repository archive")
+        tar.extractall(destination, members=members)
+    children = [p for p in destination.iterdir() if p.is_dir()]
+    if len(children) != 1:
+        raise ValueError("Unexpected GitHub archive layout")
+    return children[0]
+
+
+def image_for(command: str) -> str:
+    first = command.split(maxsplit=1)[0]
+    if first not in IMAGES:
+        raise ValueError("Command is not in the worker allowlist")
+    return IMAGES[first]
+
+
+def run_command(client: Any, source: Path, command: str, memory_mb: int, cpu_count: int,
+                timeout_seconds: int) -> tuple[int, str, str, bool]:
+    if not any(command.startswith(prefix) for prefix in ALLOWED_COMMAND_PREFIXES):
+        raise ValueError("Command is not in the worker allowlist")
+    image = image_for(command)
+    source.chmod(0o777)
+    container = client.containers.run(
+        image=image,
+        command=["sh", "-lc", command],
+        detach=True,
+        working_dir="/workspace",
+        user="10001:10001",
+        volumes={str(source): {"bind": "/workspace", "mode": "rw"}},
+        network_disabled=True,
+        read_only=True,
+        cap_drop=["ALL"],
+        security_opt=["no-new-privileges:true"],
+        mem_limit=f"{memory_mb}m",
+        nano_cpus=cpu_count * 1_000_000_000,
+        pids_limit=256,
+        tmpfs={"/tmp": "rw,noexec,nosuid,size=128m"},
+        environment={"CI": "true", "HOME": "/tmp"},
+        labels={"com.devpilot.execution": "true"},
+    )
+    timed_out = False
+    try:
+        try:
+            result = container.wait(timeout=timeout_seconds)
+            exit_code = int(result.get("StatusCode", 1))
+        except Exception as exc:
+            if "timeout" not in str(exc).lower():
+                raise
+            timed_out = True
+            container.kill()
+            exit_code = 124
+        stdout = container.logs(stdout=True, stderr=False).decode("utf-8", errors="replace")
+        stderr = container.logs(stdout=False, stderr=True).decode("utf-8", errors="replace")
+        return exit_code, stdout[-MAX_OUTPUT_CHARS:], stderr[-MAX_OUTPUT_CHARS:], timed_out
+    finally:
+        try:
+            container.remove(force=True)
+        except Exception:
+            pass
+
+
+@app.post("/v1/executions")
+def execute(
+    request: ExecutionRequest,
+    authorization: str | None = Header(default=None),
+    x_github_access_token: str | None = Header(default=None),
+) -> dict[str, Any]:
+    require_runner_token(authorization)
+    if not x_github_access_token or len(x_github_access_token) > 500:
+        raise HTTPException(status_code=401, detail="GitHub checkout credential is missing")
+    if not RUNNER_TOKEN or not os.path.exists("/var/run/docker.sock"):
+        raise HTTPException(status_code=503, detail="Docker sandbox is unavailable")
+
+    started = time.monotonic()
+    stdout_parts: list[str] = []
+    stderr_parts: list[str] = []
+    exit_code = 0
+    timed_out = False
+    failure_reason = None
+
+    try:
+        owner, name = request.repositoryFullName.split("/", 1)
+        url = f"https://api.github.com/repos/{owner}/{name}/tarball/{request.defaultBranch}"
+        auth_value = base64.b64encode(f"x-access-token:{x_github_access_token}".encode()).decode()
+        with httpx.Client(timeout=60, follow_redirects=True) as http:
+            with http.stream("GET", url, headers={
+                "Authorization": f"Basic {auth_value}",
+                "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+            }) as response:
+                response.raise_for_status()
+                archive = bytearray()
+                for chunk in response.iter_bytes():
+                    archive.extend(chunk)
+                    if len(archive) > MAX_ARCHIVE_BYTES:
+                        raise ValueError("Repository archive exceeds 250 MB worker limit")
+
+        client = docker.from_env()
+        with tempfile.TemporaryDirectory(prefix="devpilot-") as temporary:
+            source = safe_extract(bytes(archive), Path(temporary))
+            commands = request.buildCommands + request.testCommands
+            if not commands:
+                stdout_parts.append("No supported build or test commands were detected. No validation was run.")
+            for command in commands:
+                code, out, err, command_timed_out = run_command(
+                    client, source, command, request.memoryLimitMb,
+                    request.cpuLimit, request.timeoutSeconds
+                )
+                stdout_parts.append(f"$ {command}\n{out}")
+                if err:
+                    stderr_parts.append(f"$ {command}\n{err}")
+                exit_code = code
+                timed_out = command_timed_out
+                if code != 0 or command_timed_out:
+                    break
+    except Exception as exc:
+        exit_code = 1
+        failure_reason = f"{type(exc).__name__}: {str(exc)[:1000]}"
+        stderr_parts.append(failure_reason)
+
+    return {
+        "runnerReference": str(request.executionId),
+        "exitCode": exit_code,
+        "timedOut": timed_out,
+        "durationMs": int((time.monotonic() - started) * 1000),
+        "stdout": "\n".join(stdout_parts)[-MAX_OUTPUT_CHARS:],
+        "stderr": "\n".join(stderr_parts)[-MAX_OUTPUT_CHARS:],
+        "failureReason": failure_reason,
+    }
