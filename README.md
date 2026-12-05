@@ -2,26 +2,15 @@
 
 DevPilot is an AI-assisted software engineering workspace. A developer connects a GitHub repository, describes an issue or feature, and reviews a proposed, tested patch before a pull request is created.
 
-## Current milestone: Chunk 2 — database foundation
+## Current milestone: Chunk 3 — identity and authentication
 
 The project is a modular monolith:
 - **Backend:** Java 21, Spring Boot 3, Maven
 - **Frontend:** Next.js App Router, React, TypeScript
 - **Database:** PostgreSQL 16, Flyway migrations, Spring Data JPA
-- **Infrastructure:** Docker Compose
+- **Authentication:** Spring Security, BCrypt, signed JWT access tokens, rotating opaque refresh tokens
 
 Redis, Kafka, vector search, and AI-agent workflows are intentionally deferred until the core application foundation is working.
-
-## Repository layout
-
-```text
-devpilot/
-├── backend/       Spring Boot API and database migrations
-├── frontend/      Next.js web application
-├── docker-compose.yml
-├── .env.example
-└── README.md
-```
 
 ## Prerequisites
 
@@ -34,11 +23,32 @@ devpilot/
 ## Start PostgreSQL
 
 ```bash
-cp .env.example .env
 docker compose up -d postgres
 ```
 
-The local database listens on localhost:5432. The credentials in `.env.example` are for local development only.
+Local database defaults are for development only.
+
+## Configure the JWT signing key
+
+Generate a private key (do not commit it):
+
+```bash
+openssl rand -base64 32
+```
+
+Set the output as `JWT_SECRET` in the environment where the backend runs. The application intentionally has no hard-coded JWT signing key and will not start without one.
+
+PowerShell example:
+
+```powershell
+$env:JWT_SECRET = "<generated-base64-key>"
+```
+
+Bash example:
+
+```bash
+export JWT_SECRET="<generated-base64-key>"
+```
 
 ## Run the backend
 
@@ -51,6 +61,75 @@ Flyway applies versioned migrations at startup. Hibernate validates the mapped s
 
 - Health: `GET http://localhost:8080/api/v1/health`
 
+## Authentication API
+
+All request and response bodies are JSON.
+
+### Register
+
+`POST /api/v1/auth/register`
+
+```json
+{
+  "email": "developer@example.com",
+  "displayName": "Developer",
+  "password": "a-long-unique-password"
+}
+```
+
+### Login
+
+`POST /api/v1/auth/login`
+
+```json
+{
+  "email": "developer@example.com",
+  "password": "a-long-unique-password"
+}
+```
+
+### Refresh
+
+`POST /api/v1/auth/refresh`
+
+```json
+{
+  "refreshToken": "<refresh-token>"
+}
+```
+
+Refresh tokens are single-use: a successful refresh revokes the presented token and returns a replacement pair.
+
+### Logout
+
+`POST /api/v1/auth/logout`
+
+```json
+{
+  "refreshToken": "<refresh-token>"
+}
+```
+
+Logout revokes the refresh token. Access tokens are short-lived (15 minutes); a revoked refresh token cannot be used to mint another access token.
+
+### Authenticated requests
+
+Send the access token as:
+
+`Authorization: Bearer <access-token>`
+
+The API returns the token pair and a safe user profile; password hashes are never serialized.
+
+## Security notes
+
+- Passwords are hashed with BCrypt; raw passwords are never persisted.
+- Passwords must be 12–72 UTF-8 bytes to stay within BCrypt's input limit.
+- Access tokens are HMAC-SHA256 signed with a secret supplied through the environment.
+- Refresh tokens are random opaque values; only their SHA-256 hashes are stored.
+- Refresh-token rotation is transactional and locks the token row to prevent concurrent reuse.
+- Authentication is stateless. The auth endpoints and health endpoint are public; other API routes require a valid access token.
+- Use HTTPS and a secret manager in deployed environments. Do not use the local database password in production.
+
 ## Run backend tests
 
 ```bash
@@ -58,7 +137,7 @@ cd backend
 mvn test
 ```
 
-The database integration test uses Testcontainers and requires Docker. It is configured to skip when Docker is unavailable.
+The PostgreSQL integration tests use Testcontainers and require Docker. They are configured to skip when Docker is unavailable.
 
 ## Run the frontend
 
@@ -80,23 +159,11 @@ The web application starts on http://localhost:3000.
 - Foreign keys and unique constraints enforce data integrity in the database.
 - Hibernate uses `ddl-auto: validate`; schema changes belong in Flyway, not Hibernate auto-DDL.
 
-## Current identity tables
-
-- `users`: account identity, normalized unique email, password hash, display name, and audit timestamps.
-- `refresh_tokens`: SHA-256 token hash, owner, expiry, revocation timestamp, and creation timestamp. Raw refresh tokens must never be persisted.
-
-## Engineering principles
-
-1. Keep the first release a modular monolith.
-2. Persist workflow state before adding asynchronous orchestration.
-3. Treat generated code as untrusted; execution must eventually happen in a constrained isolated environment.
-4. Require explicit human approval before publishing a pull request.
-
 ## Milestones
 
 - [x] Chunk 1: repository and application bootstrap
 - [x] Chunk 2: PostgreSQL schema, Flyway, JPA persistence foundation
-- [ ] Chunk 3: identity and authentication
+- [x] Chunk 3: identity and authentication implementation
 - [ ] Chunk 4: workspaces and membership
 - [ ] Chunk 5: GitHub integration
 - [ ] Chunk 6: repository intelligence
