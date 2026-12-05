@@ -95,7 +95,7 @@ public class ExecutionWorker {
             List<String> buildCommands = parseCommands(analysis.getBuildCommandsJson());
             List<String> testCommands = parseCommands(analysis.getTestCommandsJson());
             SandboxExecutionRequest request = new SandboxExecutionRequest(job.getId(), task.getId(),
-                    repository.getFullName(), repository.getDefaultBranch(), task.getTitle(),
+                    repository.getFullName(), repository.getDefaultBranch(), context.baseCommitSha(), task.getTitle(),
                     task.getDescription(), task.getPlanJson(), buildCommands, testCommands,
                     900, 1024, 1, patch.files());
 
