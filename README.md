@@ -2,7 +2,7 @@
 
 DevPilot is an AI-assisted software engineering workspace. A developer connects a GitHub repository, describes an issue or feature, and reviews a proposed, tested patch before a pull request is created.
 
-## Current milestone: Chunk 11 — frontend authentication, workspaces, and GitHub repositories
+## Current milestone: Chunk 12 — task creation, execution timeline, and patch review
 
 The project is a modular monolith:
 - **Backend:** Java 21, Spring Boot 3, Maven
@@ -124,7 +124,7 @@ The worker listens only on 127.0.0.1:8090 on the host. Its authenticated API is 
 - POST /api/v1/workspaces/{workspaceId}/tasks/{taskId}/executions — retry patch generation and validation when the task is still IN_PROGRESS and no execution is active.
 - GET /api/v1/workspaces/{workspaceId}/tasks/{taskId}/executions/{executionId} — retrieve logs, exit code, timeout, patch summary, proposed branch name, base commit, and unified diff.
 
-The patch pipeline creates and validates a proposed patch and exposes its diff for human review. No repository write occurs during generation or validation. Publishing happens only after an explicit approval request: DevPilot creates Git blobs, a tree and commit from the exact validated base commit, creates the proposed branch, and opens a GitHub pull request. The task is marked COMPLETED only after the pull request has been recorded successfully. If the repository changes after indexing, re-index before starting the task. Containers have no network, so builds that need uncached external dependencies may fail; a controlled dependency proxy is a future improvement. Task cancellation signals the worker to stop its active container.
+The patch pipeline creates and validates a proposed patch and exposes its diff for human review. The frontend workspace now lists coding tasks and provides a task creation form. The task detail view renders the planning result, event timeline, execution history, latest patch diff, worker stdout/stderr, and actions to start/cancel/retry or approve a task. While a task is PLANNING or IN_PROGRESS, the detail view refreshes task events and execution state every four seconds. Approval calls the backend's explicit approval endpoint; only then does the backend publish the proposed branch and open a GitHub pull request. No repository write occurs during generation or validation. Publishing happens only after an explicit approval request: DevPilot creates Git blobs, a tree and commit from the exact validated base commit, creates the proposed branch, and opens a GitHub pull request. The task is marked COMPLETED only after the pull request has been recorded successfully. If the repository changes after indexing, re-index before starting the task. Containers have no network, so builds that need uncached external dependencies may fail; a controlled dependency proxy is a future improvement. Task cancellation signals the worker to stop its active container.
 
 ## Task lifecycle and planning
 
