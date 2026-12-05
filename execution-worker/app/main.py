@@ -74,18 +74,19 @@ def apply_patch_files(source: Path, patch_files: list[PatchFile]) -> str:
         relative = Path(item.path)
         if relative.is_absolute() or "\\" in item.path or any(part in ("", ".", "..") for part in relative.parts):
             raise ValueError("Generated patch contains an unsafe file path")
-        target = (root / relative).resolve()
-        if root not in target.parents:
-            raise ValueError("Generated patch path escapes the repository")
-        if target.exists() and (target.is_symlink() or not target.is_file()):
-            raise ValueError("Generated patch cannot replace a symlink or special file")
-        parent = target.parent
-        parent.mkdir(parents=True, exist_ok=True)
-        cursor = parent
+        lexical_target = root / relative
+        cursor = lexical_target
         while cursor != root:
             if cursor.is_symlink():
                 raise ValueError("Generated patch path traverses a symlink")
             cursor = cursor.parent
+        target = lexical_target.resolve()
+        if root not in target.parents:
+            raise ValueError("Generated patch path escapes the repository")
+        if target.exists() and not target.is_file():
+            raise ValueError("Generated patch cannot replace a special file")
+        parent = target.parent
+        parent.mkdir(parents=True, exist_ok=True)
         before = target.read_text(encoding="utf-8").splitlines(keepends=True) if target.exists() else []
         after_text = item.content
         if after_text and not after_text.endswith("\n"):
