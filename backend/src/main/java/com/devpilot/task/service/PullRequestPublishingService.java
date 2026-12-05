@@ -94,31 +94,46 @@ public class PullRequestPublishingService {
         Object baseTreeValue = ((Map<?, ?>) baseCommit.get("tree")).get("sha");
         if (baseTreeValue == null) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub did not return the base tree.");
 
-        List<Map<String, Object>> treeEntries = new ArrayList<>();
-        int totalBytes = 0;
-        for (PatchFile file : patch.files()) {
-            validatePath(file);
-            totalBytes += file.content().getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
-            if (totalBytes > 1_000_000) {
-                throw new ResponseStatusException(HttpStatus.PRECONDITION_FAILED, "Patch exceeds the 1 MB publishing limit.");
+        String existingBranchSha = existingBranchSha(token, owner, repo, branch);
+        String headSha;
+        if (existingBranchSha != null) {
+            Map<?, ?> existingCommit = get(token, "/repos/" + owner + "/" + repo + "/git/commits/" + existingBranchSha);
+            List<?> parents = (List<?>) existingCommit.get("parents");
+            boolean basedOnExpectedCommit = parents != null && parents.stream()
+                    .filter(Map.class::isInstance).map(Map.class::cast)
+                    .anyMatch(parent -> job.getBaseCommitSha().equals(parent.get("sha")));
+            if (!basedOnExpectedCommit) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "The proposed branch already exists but is not based on the validated commit.");
             }
-            Map<?, ?> blob = post(token, "/repos/" + owner + "/" + repo + "/git/blobs",
-                    Map.of("content", file.content(), "encoding", "utf-8"));
-            Map<String, Object> entry = new LinkedHashMap<>();
-            entry.put("path", file.path());
-            entry.put("mode", "100644");
-            entry.put("type", "blob");
-            entry.put("sha", blob.get("sha"));
-            treeEntries.add(entry);
-        }
+            headSha = existingBranchSha;
+        } else {
+            List<Map<String, Object>> treeEntries = new ArrayList<>();
+            int totalBytes = 0;
+            for (PatchFile file : patch.files()) {
+                validatePath(file);
+                totalBytes += file.content().getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+                if (totalBytes > 1_000_000) {
+                    throw new ResponseStatusException(HttpStatus.PRECONDITION_FAILED, "Patch exceeds the 1 MB publishing limit.");
+                }
+                Map<?, ?> blob = post(token, "/repos/" + owner + "/" + repo + "/git/blobs",
+                        Map.of("content", file.content(), "encoding", "utf-8"));
+                Map<String, Object> entry = new LinkedHashMap<>();
+                entry.put("path", file.path());
+                entry.put("mode", "100644");
+                entry.put("type", "blob");
+                entry.put("sha", blob.get("sha"));
+                treeEntries.add(entry);
+            }
 
-        Map<?, ?> tree = post(token, "/repos/" + owner + "/" + repo + "/git/trees",
-                Map.of("base_tree", baseTreeValue.toString(), "tree", treeEntries));
-        Map<?, ?> commit = post(token, "/repos/" + owner + "/" + repo + "/git/commits",
-                Map.of("message", "DevPilot: " + safeTitle(task.getTitle()),
-                        "tree", tree.get("sha"), "parents", List.of(job.getBaseCommitSha())));
-        String headSha = String.valueOf(commit.get("sha"));
-        createOrVerifyBranch(token, owner, repo, branch, headSha);
+            Map<?, ?> tree = post(token, "/repos/" + owner + "/" + repo + "/git/trees",
+                    Map.of("base_tree", baseTreeValue.toString(), "tree", treeEntries));
+            Map<?, ?> commit = post(token, "/repos/" + owner + "/" + repo + "/git/commits",
+                    Map.of("message", "DevPilot: " + safeTitle(task.getTitle()),
+                            "tree", tree.get("sha"), "parents", List.of(job.getBaseCommitSha())));
+            headSha = String.valueOf(commit.get("sha"));
+            createOrVerifyBranch(token, owner, repo, branch, headSha);
+        }
 
         PullRequestSnapshot snapshot = findOpenPullRequest(token, owner, repo, branch, repository.getDefaultBranch());
         if (snapshot == null) {
@@ -135,6 +150,18 @@ public class PullRequestPublishingService {
                 repository.getGithubRepositoryId(), fullName, snapshot.number(), snapshot.url(),
                 branch, repository.getDefaultBranch(), headSha, snapshot.state()));
         return PullRequestResponse.from(saved);
+    }
+
+    private String existingBranchSha(String token, String owner, String repo, String branch) {
+        String encodedRef = org.springframework.web.util.UriUtils.encodePathSegment(
+                "heads/" + branch, java.nio.charset.StandardCharsets.UTF_8);
+        try {
+            Map<?, ?> ref = get(token, "/repos/" + owner + "/" + repo + "/git/ref/" + encodedRef);
+            return String.valueOf(((Map<?, ?>) ref.get("object")).get("sha"));
+        } catch (org.springframework.web.client.RestClientResponseException exception) {
+            if (exception.getStatusCode().value() == 404) return null;
+            throw exception;
+        }
     }
 
     private void createOrVerifyBranch(String token, String owner, String repo, String branch, String commitSha) {
