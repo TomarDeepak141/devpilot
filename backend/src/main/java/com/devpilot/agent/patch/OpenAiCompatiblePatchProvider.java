@@ -57,7 +57,7 @@ public class OpenAiCompatiblePatchProvider implements PatchGenerationProvider {
             Map<?, ?> response = restClient.post().uri(baseUrl + "/chat/completions")
                     .contentType(MediaType.APPLICATION_JSON)
                     .headers(headers -> headers.setBearerAuth(apiKey))
-                    .body(Map.of("model", model, "temperature", 0.1,
+                    .body(Map.of("model", model, "temperature", 0.1, "max_completion_tokens", 12000,
                             "response_format", Map.of("type", "json_object"),
                             "messages", List.of(Map.of("role", "system", "content", system),
                                     Map.of("role", "user", "content", user))))
