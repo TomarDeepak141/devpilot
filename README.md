@@ -132,9 +132,9 @@ Tasks are scoped to a workspace and one of its connected repositories. A reposit
 - `GET /api/v1/workspaces/{workspaceId}/tasks` — list workspace tasks.
 - `GET /api/v1/workspaces/{workspaceId}/tasks/{taskId}` — retrieve a task and its plan.
 - `GET /api/v1/workspaces/{workspaceId}/tasks/{taskId}/events` — retrieve chronological task events.
-- `POST /api/v1/workspaces/{workspaceId}/tasks/{taskId}/start` — mark a pending task `IN_PROGRESS` (execution engine integration is the next milestone).
+- `POST /api/v1/workspaces/{workspaceId}/tasks/{taskId}/start` — mark a pending task `IN_PROGRESS` and queue baseline repository checks in the isolated worker.
 - `POST /api/v1/workspaces/{workspaceId}/tasks/{taskId}/cancel` — cancel a non-terminal task.
-- `POST /api/v1/workspaces/{workspaceId}/tasks/{taskId}/approve` — approve a proposal only after the execution engine moves the task to `REVIEW_REQUIRED`.
+- `POST /api/v1/workspaces/{workspaceId}/tasks/{taskId}/approve` — reserved for a future patch-review workflow; baseline checks alone do not make a task reviewable.
 
 Task states are `PENDING`, `PLANNING`, `IN_PROGRESS`, `REVIEW_REQUIRED`, `COMPLETED`, `FAILED`, and `CANCELLED`. Every lifecycle transition is recorded in `task_events`. Only workspace members can access workspace tasks. Task approval cannot skip the `REVIEW_REQUIRED` state. The current planning provider proposes steps and likely files from the indexed repository; it does not call an LLM, edit files, execute commands, push commits, or create pull requests.
 
