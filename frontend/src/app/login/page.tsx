@@ -23,7 +23,7 @@ function LoginForm() {
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.message ?? "Unable to sign in.");
       const next = search.get("next");
-      router.replace(next?.startsWith("/") ? next : "/");
+      router.replace(next?.startsWith("/") && !next.startsWith("//") ? next : "/");
       router.refresh();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Unable to sign in.");
