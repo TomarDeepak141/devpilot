@@ -95,7 +95,7 @@ public class GitHubService {
         if (code == null || code.isBlank() || state == null || state.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "GitHub authorization code and state are required.");
         }
-        GitHubOAuthState oauthState = stateRepository.findByStateHash(sha256(state))
+        GitHubOAuthState oauthState = stateRepository.findByStateHashForUpdate(sha256(state))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid or expired GitHub OAuth state."));
         if (oauthState.getConsumedAt() != null || oauthState.getExpiresAt().isBefore(Instant.now())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid or expired GitHub OAuth state.");
@@ -120,6 +120,10 @@ public class GitHubService {
         String name = profile.get("name") == null ? null : profile.get("name").toString();
         String scopes = tokenResponse.get("scope") == null ? "" : tokenResponse.get("scope").toString();
 
+        connectionRepository.findByGithubUserId(githubUserId)
+                .filter(existing -> !existing.getUserId().equals(oauthState.getUserId()))
+                .ifPresent(existing -> { throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "This GitHub account is already connected to another DevPilot user."); });
         connectionRepository.findByUserId(oauthState.getUserId()).ifPresent(existing ->
                 connectionRepository.delete(existing));
         GitHubConnection connection = connectionRepository.save(new GitHubConnection(
@@ -171,6 +175,10 @@ public class GitHubService {
         String htmlUrl = String.valueOf(repo.get("html_url"));
         if (!htmlUrl.startsWith("https://github.com/")) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub returned an invalid repository URL.");
+        }
+        if (workspaceRepositoryRepository.findByWorkspaceIdAndGithubRepositoryId(workspaceId,
+                ((Number) repo.get("id")).longValue()).isPresent()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Repository is already connected to this workspace.");
         }
         WorkspaceRepository saved = workspaceRepositoryRepository.save(new WorkspaceRepository(
                 workspaceId, ((Number) repo.get("id")).longValue(), String.valueOf(repo.get("full_name")),
