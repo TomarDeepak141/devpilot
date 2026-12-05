@@ -23,7 +23,7 @@ MAX_OUTPUT_CHARS = 180_000
 COMMAND_TIMEOUT_SECONDS = 900
 ALLOWED_COMMAND_PREFIXES = (
     "./mvnw ", "mvn ", "./gradlew ", "gradle ", "npm run build",
-    "npm test", "pytest", "go build ", "go test ", "cargo build",
+    "npm run test", "pytest", "go build ", "go test ", "cargo build",
     "cargo test",
 )
 IMAGES = {
@@ -98,6 +98,9 @@ def run_command(client: Any, source: Path, command: str, memory_mb: int, cpu_cou
         raise ValueError("Command is not in the worker allowlist")
     image = image_for(command)
     source.chmod(0o777)
+    for child in source.rglob("*"):
+        if child.is_dir():
+            child.chmod(0o777)
     container = client.containers.run(
         image=image,
         command=["sh", "-lc", command],
@@ -180,9 +183,14 @@ def execute(
             if not commands:
                 stdout_parts.append("No supported build or test commands were detected. No validation was run.")
             for command in commands:
+                remaining = request.timeoutSeconds - int(time.monotonic() - started)
+                if remaining <= 0:
+                    timed_out = True
+                    exit_code = 124
+                    break
                 code, out, err, command_timed_out = run_command(
                     client, source, command, request.memoryLimitMb,
-                    request.cpuLimit, request.timeoutSeconds
+                    request.cpuLimit, remaining
                 )
                 stdout_parts.append(f"$ {command}\n{out}")
                 if err:
