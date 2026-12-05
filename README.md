@@ -2,7 +2,7 @@
 
 DevPilot is an AI-assisted software engineering workspace. A developer connects a GitHub repository, describes an issue or feature, and reviews a proposed, tested patch before a pull request is created.
 
-## Current milestone: Chunk 14 — execution hardening and regression coverage
+## Current milestone: Chunk 15 — production deployment and release
 
 The project is a modular monolith:
 - **Backend:** Java 21, Spring Boot 3, Maven
@@ -11,6 +11,23 @@ The project is a modular monolith:
 - **Authentication:** Spring Security, BCrypt, signed JWT access tokens, rotating opaque refresh tokens
 
 Redis, Kafka, vector search, and AI-agent workflows are intentionally deferred until the core application foundation is working.
+
+
+## Production deployment
+
+The repository includes production Dockerfiles and `docker-compose.production.yml`. This compose stack runs PostgreSQL, the execution worker, the Spring Boot API, and the Next.js frontend on a private Docker network. Only the frontend is published, bound to host loopback by default (`127.0.0.1:3000)); place a TLS-terminating reverse proxy such as Caddy, Nginx, or a managed HTTPS load balancer in front of it. Do not expose the backend, database, or worker ports publicly.
+
+1. Provision a dedicated Linux VM/host with Docker Engine and the Compose plugin. The execution worker mounts `/var/run/docker.sock` and therefore has host-level Docker control. Do not colocate it with sensitive workloads; for stronger isolation, run the worker on a separate dedicated host and restrict access to the backend.
+2. Copy `.env.production.example` to `.env.production`. Replace every placeholder with unique, high-entropy secrets. Generate the JWT and GitHub encryption keys with `openssl rand -base64 32`; generate the runner token with `openssl rand -hex 32`. Never commit the populated file or share these secrets in chat.
+3. Configure a GitHub OAuth App with the exact HTTPS callback URL `https://YOUR_DOMAIN/api/v1/integrations/github/callback`. Set the matching client ID, secret, and callback URL in the production environment.
+4. Configure DNS and a TLS reverse proxy to forward HTTPS requests to `http://127.0.0.1:3000`. Ensure forwarded host/protocol headers are preserved. Do not terminate TLS at the application container or publish port 3000 directly to the public internet.
+5. Start the stack: `docker compose --env-file .env.production -f docker-compose.production.yml up -d --build`.
+6. Check service status with `docker compose --env-file .env.production -f docker-compose.production.yml ps`, then verify the public HTTPS site and sign-in flow. Backend actuator health is intentionally not published publicly.
+7. Back up the PostgreSQL volume and test restoration before accepting production data. Store backups off-host, encrypt them, and define a retention policy. Rotate OAuth, LLM, runner, and signing secrets through a planned maintenance procedure.
+
+The production compose file does not publish PostgreSQL, backend, or worker ports. The worker is health-checked internally. The frontend runs Next.js standalone output as a non-root user; the backend runs on a Java 21 JRE as a non-root user. CI builds all three container images in addition to running backend, worker, and frontend checks.
+
+**Release gate:** a successful CI build is not a live deployment. Production release still requires operator-provided infrastructure, DNS/TLS, GitHub OAuth configuration, secret injection, a verified database backup/restore, and a real end-to-end smoke test using a test repository. Do not treat placeholder environment values as deployable configuration.
 
 ## Prerequisites
 
