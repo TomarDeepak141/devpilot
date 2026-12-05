@@ -5,10 +5,18 @@ spring:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/devpilot}
     username: ${SPRING_DATASOURCE_USERNAME:devpilot}
     password: ${SPRING_DATASOURCE_PASSWORD:devpilot_local_only}
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    validate-on-migrate: true
   jpa:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
 
 server:
   port: ${SERVER_PORT:8080}
