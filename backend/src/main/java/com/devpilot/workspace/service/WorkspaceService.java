@@ -6,7 +6,6 @@ import java.util.Locale;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,6 +44,9 @@ public class WorkspaceService {
     public WorkspaceResponse create(UUID userId, CreateWorkspaceRequest request) {
         String name = request.name().trim();
         String baseSlug = slugify(name);
+        if (baseSlug.length() > 60) {
+            baseSlug = baseSlug.substring(0, 60).replaceAll("-$", "");
+        }
         if (baseSlug.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Workspace name must contain letters or numbers.");
         }
