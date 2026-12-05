@@ -9,6 +9,8 @@ type User = { id: string; email: string; displayName: string };
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const workspaceMatch = pathname.match(/^\/workspaces\/([^/]+)/);
+  const workspaceId = workspaceMatch?.[1];
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
@@ -42,8 +44,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Link>
           <nav className="hidden items-center gap-7 text-sm text-slate-400 md:flex">
             <Link className={pathname === "/" ? "text-white" : "hover:text-white"} href="/">Workspaces</Link>
-            <span className="text-slate-700">/</span>
-            <span>AI engineering workspace</span>
+            {workspaceId && <>
+              <Link className={pathname === "/workspaces/" + workspaceId ? "text-cyan-300" : "hover:text-white"} href={"/workspaces/" + workspaceId}>Overview</Link>
+              <Link className={pathname.includes("/pull-requests") ? "text-cyan-300" : "hover:text-white"} href={"/workspaces/" + workspaceId + "/pull-requests"}>Pull requests</Link>
+              <Link className={pathname.includes("/usage") ? "text-cyan-300" : "hover:text-white"} href={"/workspaces/" + workspaceId + "/usage"}>Usage</Link>
+              <Link className={pathname.includes("/settings") ? "text-cyan-300" : "hover:text-white"} href={"/workspaces/" + workspaceId + "/settings"}>Settings</Link>
+            </>}
           </nav>
           <div className="flex items-center gap-3">
             <div className="hidden text-right sm:block">
