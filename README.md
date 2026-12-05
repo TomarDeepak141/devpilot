@@ -2,7 +2,7 @@
 
 DevPilot is an AI-assisted software engineering workspace. A developer connects a GitHub repository, describes an issue or feature, and reviews a proposed, tested patch before a pull request is created.
 
-## Current milestone: Chunk 3 — identity and authentication
+## Current milestone: Chunk 5 — GitHub integration
 
 The project is a modular monolith:
 - **Backend:** Java 21, Spring Boot 3, Maven
@@ -74,6 +74,23 @@ All workspace endpoints require a valid access token. A user who creates a works
 - `DELETE /api/v1/workspaces/{workspaceId}/members/{memberId}` — remove a non-owner member (owner/admin only).
 
 Workspace membership is checked on every workspace-scoped request. Non-members receive a not-found response to avoid disclosing workspace existence. Invitations and role-management UI are deferred; member addition currently requires an existing DevPilot account.
+
+## GitHub integration
+
+Create a GitHub OAuth App in GitHub Settings > Developer settings > OAuth Apps. Set its Authorization callback URL to GITHUB_CALLBACK_URL (local default: http://localhost:8080/api/v1/integrations/github/callback). Configure GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, and a separate 32-byte Base64 GITHUB_TOKEN_ENCRYPTION_KEY in the backend environment. Generate the encryption key with `openssl rand -base64 32`; never commit real values.
+
+OAuth requests ask for `repo` and `read:user` scopes so DevPilot can inspect private repositories and later create branches and pull requests. GitHub access tokens are encrypted with AES-256-GCM before being stored. OAuth state values are random, hashed before persistence, expire after ten minutes, and are single-use.
+
+- `GET /api/v1/integrations/github/authorize` — authenticated; returns the GitHub authorization URL.
+- `GET /api/v1/integrations/github/callback?code=...&state=...` — public OAuth callback; exchanges the code and stores the encrypted token.
+- `GET /api/v1/integrations/github/connection` — show the connected GitHub account (never returns the token).
+- `DELETE /api/v1/integrations/github/connection` — disconnect the current user's GitHub account.
+- `GET /api/v1/integrations/github/repositories` — list up to 100 accessible repositories from GitHub.
+- `POST /api/v1/integrations/github/workspaces/{workspaceId}/repositories` — verify a GitHub repository using the connected account, then attach it to a workspace (owner/admin only). Body contains githubRepositoryId.
+- `GET /api/v1/integrations/github/workspaces/{workspaceId}/repositories` — list repositories attached to a workspace.
+- `DELETE /api/v1/integrations/github/workspaces/{workspaceId}/repositories/{repositoryId}` — detach a repository (owner/admin only).
+
+GitHub OAuth is unavailable until the OAuth App and encryption key are configured. Repository discovery currently returns the first 100 updated repositories; pagination is a follow-up improvement. Disconnecting a GitHub account removes its stored token but does not delete workspace repository records.
 
 ## Authentication API
 
@@ -179,7 +196,7 @@ The web application starts on http://localhost:3000.
 - [x] Chunk 2: PostgreSQL schema, Flyway, JPA persistence foundation
 - [x] Chunk 3: identity and authentication implementation
 - [x] Chunk 4: workspace and membership API foundation
-- [ ] Chunk 5: GitHub integration
+- [x] Chunk 5: GitHub OAuth and workspace repository integration
 - [ ] Chunk 6: repository intelligence
 - [ ] Chunk 7: task lifecycle and agent orchestration
 - [ ] Chunk 8: isolated execution and test reporting
