@@ -21,6 +21,6 @@ public record PullRequestResponse(
         return new PullRequestResponse(pullRequest.getId(), pullRequest.getTaskId(),
                 pullRequest.getRepositoryFullName(), pullRequest.getPullRequestNumber(),
                 pullRequest.getHtmlUrl(), pullRequest.getBranchName(), pullRequest.getBaseBranch(),
-                pullRequest.getHeadCommitSha(), pullRequest.getState(), Instant.now());
+                pullRequest.getHeadCommitSha(), pullRequest.getState(), pullRequest.getCreatedAt());
     }
 }
