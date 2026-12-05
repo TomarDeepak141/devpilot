@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { api, getErrorMessage } from "@/lib/api";
 
@@ -24,7 +24,7 @@ function WorkspaceContent() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  async function load() {
+  const load = useCallback(async () => {
     setLoading(true); setError("");
     try {
       const [ws, repos] = await Promise.all([
@@ -40,9 +40,9 @@ function WorkspaceContent() {
       } catch { setConnection(null); setAvailable([]); }
     } catch (reason) { setError(getErrorMessage(reason)); }
     finally { setLoading(false); }
-  }
+  }, [workspaceId]);
 
-  useEffect(() => { void load(); }, [workspaceId]);
+  useEffect(() => { void load(); }, [load]);
 
   async function connectGitHub() {
     setBusy(true); setError("");
