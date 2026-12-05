@@ -64,7 +64,13 @@ public class ExecutionService {
         CodingTask task = taskRepository.findByIdAndWorkspaceId(taskId, workspaceId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Task not found."));
         if (task.getStatus() != com.devpilot.task.entity.TaskStatus.IN_PROGRESS) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Start the task before submitting execution.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Task must be in progress before submitting execution.");
+        }
+        boolean alreadyRunning = executionRepository.findAllByTaskIdOrderByCreatedAtDesc(taskId).stream()
+                .anyMatch(job -> job.getStatus() == ExecutionStatus.QUEUED
+                        || job.getStatus() == ExecutionStatus.RUNNING);
+        if (alreadyRunning) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "An execution is already active for this task.");
         }
         var repository = workspaceRepositoryRepository.findById(task.getWorkspaceRepositoryId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Repository not found."));
