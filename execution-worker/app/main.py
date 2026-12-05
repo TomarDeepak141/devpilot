@@ -27,7 +27,7 @@ CANCELLED_EXECUTIONS: set[str] = set()
 EXECUTION_LOCK = threading.Lock()
 ALLOWED_COMMANDS = {
     "mvn -DskipTests package", "mvn test", "gradle build", "gradle test",
-    "npm run build --if-present", "npm run test --if-present",
+    "npm run build", "npm run test",
     "pytest", "go build ./...", "go test ./...", "cargo build", "cargo test",
 }
 IMAGES = {
