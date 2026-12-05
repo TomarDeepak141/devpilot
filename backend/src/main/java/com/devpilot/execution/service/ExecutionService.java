@@ -7,6 +7,11 @@ import com.devpilot.execution.dto.ExecutionJobResponse;
 import com.devpilot.execution.entity.ExecutionJob;
 import com.devpilot.execution.event.ExecutionRequestedEvent;
 import com.devpilot.execution.repository.ExecutionJobRepository;
+import com.devpilot.github.repository.WorkspaceRepositoryRepository;
+import com.devpilot.intelligence.entity.RepositoryAnalysis;
+import com.devpilot.intelligence.repository.RepositoryAnalysisRepository;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.devpilot.task.entity.CodingTask;
 import com.devpilot.task.entity.TaskEvent;
 import com.devpilot.task.repository.CodingTaskRepository;
@@ -26,21 +31,29 @@ public class ExecutionService {
     private final TaskEventRepository taskEventRepository;
     private final WorkspaceMembershipRepository membershipRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final WorkspaceRepositoryRepository workspaceRepositoryRepository;
+    private final RepositoryAnalysisRepository analysisRepository;
+    private final ObjectMapper objectMapper;
 
     public ExecutionService(ExecutionJobRepository executionRepository,
             CodingTaskRepository taskRepository, TaskEventRepository taskEventRepository,
             WorkspaceMembershipRepository membershipRepository,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher,
+            WorkspaceRepositoryRepository workspaceRepositoryRepository,
+            RepositoryAnalysisRepository analysisRepository,
+            ObjectMapper objectMapper) {
         this.executionRepository = executionRepository;
         this.taskRepository = taskRepository;
         this.taskEventRepository = taskEventRepository;
         this.membershipRepository = membershipRepository;
         this.eventPublisher = eventPublisher;
+        this.workspaceRepositoryRepository = workspaceRepositoryRepository;
+        this.analysisRepository = analysisRepository;
+        this.objectMapper = objectMapper;
     }
 
     @Transactional
-    public ExecutionJobResponse submit(UUID userId, UUID workspaceId, UUID taskId,
-            String buildCommand, String testCommand) {
+    public ExecutionJobResponse submit(UUID userId, UUID workspaceId, UUID taskId) {
         if (!membershipRepository.existsByWorkspaceIdAndUserId(workspaceId, userId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found.");
         }
@@ -49,6 +62,14 @@ public class ExecutionService {
         if (task.getStatus() != com.devpilot.task.entity.TaskStatus.IN_PROGRESS) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Start the task before submitting execution.");
         }
+        var repository = workspaceRepositoryRepository.findById(task.getWorkspaceRepositoryId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Repository not found."));
+        RepositoryAnalysis analysis = analysisRepository.findByWorkspaceRepositoryId(repository.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED, "Index the repository before execution."));
+        List<String> buildCommands = parseCommands(analysis.getBuildCommandsJson());
+        List<String> testCommands = parseCommands(analysis.getTestCommandsJson());
+        String buildCommand = buildCommands.isEmpty() ? null : buildCommands.get(0);
+        String testCommand = testCommands.isEmpty() ? null : testCommands.get(0);
         ExecutionJob job = executionRepository.save(new ExecutionJob(taskId, buildCommand, testCommand));
         taskEventRepository.save(new TaskEvent(taskId, "EXECUTION_QUEUED",
                 "Execution job queued for isolated sandbox processing.", null));
@@ -69,6 +90,14 @@ public class ExecutionService {
         return executionRepository.findByIdAndTaskId(executionId, taskId)
                 .map(ExecutionJobResponse::from)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Execution not found."));
+    }
+
+    private List<String> parseCommands(String json) {
+        try {
+            return json == null ? List.of() : objectMapper.readValue(json, new TypeReference<List<String>>() {});
+        } catch (Exception ignored) {
+            return List.of();
+        }
     }
 
     private void requireTaskAccess(UUID userId, UUID workspaceId, UUID taskId) {
