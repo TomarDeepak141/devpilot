@@ -221,6 +221,7 @@ def execute(
             commands = request.buildCommands + request.testCommands
             if not commands:
                 stdout_parts.append("No supported build or test commands were detected. No validation was run.")
+                failure_reason = "No supported build or test commands were detected; validation was skipped."
             for command in commands:
                 remaining = request.timeoutSeconds - int(time.monotonic() - started)
                 if remaining <= 0:
