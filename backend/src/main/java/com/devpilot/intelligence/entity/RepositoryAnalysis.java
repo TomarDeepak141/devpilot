@@ -25,16 +25,16 @@ public class RepositoryAnalysis {
     @Column(nullable = false, columnDefinition = "text")
     private String summary;
 
-    @Column(name = "languages_json", nullable = false, columnDefinition = "jsonb")
+    @Column(name = "languages_json", nullable = false, columnDefinition = "text")
     private String languagesJson;
 
-    @Column(name = "frameworks_json", nullable = false, columnDefinition = "jsonb")
+    @Column(name = "frameworks_json", nullable = false, columnDefinition = "text")
     private String frameworksJson;
 
-    @Column(name = "build_commands_json", nullable = false, columnDefinition = "jsonb")
+    @Column(name = "build_commands_json", nullable = false, columnDefinition = "text")
     private String buildCommandsJson;
 
-    @Column(name = "test_commands_json", nullable = false, columnDefinition = "jsonb")
+    @Column(name = "test_commands_json", nullable = false, columnDefinition = "text")
     private String testCommandsJson;
 
     @Column(name = "file_count", nullable = false)
