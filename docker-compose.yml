@@ -17,5 +17,20 @@ services:
       timeout: 5s
       retries: 10
 
+  execution-worker:
+    build:
+      context: ./execution-worker
+    container_name: devpilot-execution-worker
+    restart: unless-stopped
+    environment:
+      DEVPILOT_RUNNER_TOKEN: ${DEVPILOT_RUNNER_TOKEN:?Set DEVPILOT_RUNNER_TOKEN in .env}
+    ports:
+      - "127.0.0.1:${RUNNER_PORT:-8090}:8090"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   devpilot-postgres-data:
