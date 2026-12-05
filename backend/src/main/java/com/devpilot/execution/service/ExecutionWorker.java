@@ -83,6 +83,9 @@ public class ExecutionWorker {
                     task.getDescription(), task.getPlanJson(), buildCommands, testCommands,
                     900, 1024, 1);
 
+            job = executionRepository.findById(job.getId()).orElse(job);
+            task = taskRepository.findById(task.getId()).orElse(task);
+            if (job.getStatus() != ExecutionStatus.QUEUED || task.getStatus() != TaskStatus.IN_PROGRESS) return;
             job.start(job.getId().toString());
             executionRepository.save(job);
             eventRepository.save(new TaskEvent(task.getId(), "EXECUTION_STARTED",
@@ -119,8 +122,10 @@ public class ExecutionWorker {
                         safeMessage(exception));
                 executionRepository.save(job);
             }
-            eventRepository.save(new TaskEvent(task.getId(), "EXECUTION_FAILED",
-                    "Isolated execution could not be completed.", null));
+            if (job.getStatus() != ExecutionStatus.CANCELLED) {
+                eventRepository.save(new TaskEvent(task.getId(), "EXECUTION_FAILED",
+                        "Isolated execution could not be completed.", null));
+            }
         }
     }
 
