@@ -9,6 +9,7 @@ public record SandboxExecutionRequest(
         UUID taskId,
         String repositoryFullName,
         String defaultBranch,
+        String baseCommitSha,
         String taskTitle,
         String taskDescription,
         String planJson,
