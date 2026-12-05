@@ -7,6 +7,7 @@ import com.devpilot.task.dto.CreateTaskRequest;
 import com.devpilot.task.dto.TaskEventResponse;
 import com.devpilot.task.dto.TaskApprovalResponse;
 import com.devpilot.task.dto.TaskResponse;
+import com.devpilot.task.dto.PullRequestResponse;
 import com.devpilot.task.service.TaskService;
 
 import jakarta.validation.Valid;
@@ -31,6 +32,11 @@ public class TaskController {
     public TaskResponse create(@PathVariable UUID workspaceId,
             @Valid @RequestBody CreateTaskRequest request, Authentication authentication) {
         return taskService.create(currentUserId(authentication), workspaceId, request);
+    }
+
+    @GetMapping("/pull-requests")
+    public List<PullRequestResponse> pullRequests(@PathVariable UUID workspaceId, Authentication authentication) {
+        return taskService.pullRequests(currentUserId(authentication), workspaceId);
     }
 
     @GetMapping
