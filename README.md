@@ -105,38 +105,40 @@ Indexing requires workspace membership, a connected GitHub account, and a reposi
 
 Isolated cloning, source-content parsing, semantic embeddings, and execution of build/test commands are deliberately deferred to later milestones. Never execute untrusted repository scripts in the API process.
 
-## Isolated execution worker
+## Isolated execution worker and AI patch generation
 
-The backend queues an execution job when a task is started. It loads a bounded set of indexed source files from GitHub, asks the configured OpenAI-compatible model for complete file replacements, and sends the patch to the isolated worker. The worker fetches the exact indexed commit, applies the patch, and runs only allowlisted build/test commands inside disposable Docker containers. The worker does not execute repository scripts in the Spring Boot process.
+When a task starts, DevPilot loads up to 18 relevant indexed source files from GitHub and asks the configured OpenAI-compatible model for a bounded set of complete file replacements. The source context is capped at 120,000 characters. The backend verifies that the repository has not changed since indexing, then pins the job to the exact indexed commit. The worker fetches that commit, applies the generated patch safely, runs allowlisted build/test commands in disposable Docker containers, and returns a unified diff. A patch moves the task to REVIEW_REQUIRED only when at least one detected validation command exists and all configured commands pass.
 
 Local setup:
 
 1. Copy .env.example to .env.
 2. Generate a long random DEVPILOT_RUNNER_TOKEN (for example, openssl rand -hex 32) and put it in .env.
-3. Start PostgreSQL and the worker with docker compose up -d --build.
-4. Export the same DEVPILOT_RUNNER_TOKEN in the shell that starts the backend, then run the backend as documented above.
+3. Set DEVPILOT_LLM_API_KEY in the backend environment. The default OpenAI-compatible endpoint is https://api.openai.com/v1 and the default model is gpt-4.1-mini. Override DEVPILOT_LLM_BASE_URL and DEVPILOT_LLM_MODEL for another compatible provider.
+4. Start PostgreSQL and the worker with docker compose up -d --build.
+5. Export the same DEVPILOT_RUNNER_TOKEN in the shell that starts the backend, then run the backend as documented above.
 
-The worker listens only on 127.0.0.1:8090 on the host. Its authenticated API is internal; do not expose it publicly. It mounts the Docker socket and therefore has host-level Docker control. Treat the worker as privileged infrastructure: use a dedicated VM/host for production, protect the runner token, restrict network access, and never run the worker on a machine containing sensitive workloads. Build containers themselves run with no network, a read-only root filesystem, dropped Linux capabilities, no-new-privileges, a non-root user, 1 GiB memory, one CPU, a 256-process limit, a 128 MiB temporary filesystem, and a 15-minute overall execution timeout. Source archives are capped at 250 MiB and output is bounded.
+The worker listens only on 127.0.0.1:8090 on the host. Its authenticated API is internal; do not expose it publicly. It mounts the Docker socket and therefore has host-level Docker control. Treat the worker as privileged infrastructure: use a dedicated VM/host for production, protect the runner token, restrict network access, and never run the worker on a machine containing sensitive workloads. Build containers run with no network, a read-only root filesystem, dropped Linux capabilities, no-new-privileges, a non-root user, 1 GiB memory, one CPU, a 256-process limit, a 128 MiB temporary filesystem, and a 15-minute overall execution timeout. Source archives are capped at 250 MiB, generated patches at 30 files / 1 MB, and output is bounded.
 
 - GET http://localhost:8090/health — worker health check.
 - GET /api/v1/workspaces/{workspaceId}/tasks/{taskId}/executions — list execution jobs.
-- POST /api/v1/workspaces/{workspaceId}/tasks/{taskId}/executions — retry baseline validation when the task is still IN_PROGRESS and no execution is active.
-- GET /api/v1/workspaces/{workspaceId}/tasks/{taskId}/executions/{executionId} — retrieve logs, exit code, timeout and status.
+- POST /api/v1/workspaces/{workspaceId}/tasks/{taskId}/executions — retry patch generation and validation when the task is still IN_PROGRESS and no execution is active.
+- GET /api/v1/workspaces/{workspaceId}/tasks/{taskId}/executions/{executionId} — retrieve logs, exit code, timeout, patch summary, proposed branch name, base commit, and unified diff.
 
-Execution currently performs baseline build/test checks against the repository's default branch. It does not yet generate a code patch or create a task-specific branch; therefore a successful baseline check does not move the task to REVIEW_REQUIRED. The task remains IN_PROGRESS until a later patch-generation milestone produces a diff. Containers have no network, so builds that need uncached external dependencies may fail; a controlled dependency proxy is a future improvement. Task cancellation signals the worker to stop its active container.
+The current milestone creates and validates a proposed patch and exposes its diff for human review. It does not yet push the proposed branch or create a GitHub pull request; those actions are reserved for a separate explicit-approval workflow. If the repository changes after indexing, re-index before starting the task. Containers have no network, so builds that need uncached external dependencies may fail; a controlled dependency proxy is a future improvement. Task cancellation signals the worker to stop its active container.
+
 ## Task lifecycle and planning
 
-Tasks are scoped to a workspace and one of its connected repositories. A repository must be indexed before a task can be created. The current planner is a deterministic provider behind the `TaskPlanningProvider` interface; this establishes a replaceable boundary for a hosted LLM integration without coupling task persistence or lifecycle logic to a model vendor.
+Tasks are scoped to a workspace and one of its connected repositories. A repository must be indexed before a task can be created. The initial planning provider remains deterministic; the patch-generation provider uses a configurable OpenAI-compatible chat completions API and is isolated behind `PatchGenerationProvider`.
 
 - `POST /api/v1/workspaces/{workspaceId}/tasks` — create a task. JSON body: `repositoryId`, `title`, `description`. Returns a structured plan and a `PENDING` task.
 - `GET /api/v1/workspaces/{workspaceId}/tasks` — list workspace tasks.
 - `GET /api/v1/workspaces/{workspaceId}/tasks/{taskId}` — retrieve a task and its plan.
 - `GET /api/v1/workspaces/{workspaceId}/tasks/{taskId}/events` — retrieve chronological task events.
-- `POST /api/v1/workspaces/{workspaceId}/tasks/{taskId}/start` — mark a pending task `IN_PROGRESS` and queue baseline repository checks in the isolated worker.
+- `POST /api/v1/workspaces/{workspaceId}/tasks/{taskId}/start` — mark a pending task `IN_PROGRESS`, generate a repository-aware patch, and validate it in the isolated worker.
 - `POST /api/v1/workspaces/{workspaceId}/tasks/{taskId}/cancel` — cancel a non-terminal task.
 - `POST /api/v1/workspaces/{workspaceId}/tasks/{taskId}/approve` — reserved for a future patch-review workflow; baseline checks alone do not make a task reviewable.
 
-Task states are `PENDING`, `PLANNING`, `IN_PROGRESS`, `REVIEW_REQUIRED`, `COMPLETED`, `FAILED`, and `CANCELLED`. Every lifecycle transition is recorded in `task_events`. Only workspace members can access workspace tasks. Task approval cannot skip the `REVIEW_REQUIRED` state. The current planning provider proposes steps and likely files from the indexed repository; it does not call an LLM, edit files, execute commands, push commits, or create pull requests.
+Task states are `PENDING`, `PLANNING`, `IN_PROGRESS`, `REVIEW_REQUIRED`, `COMPLETED`, `FAILED`, and `CANCELLED`. Every lifecycle transition is recorded in `task_events`. Only workspace members can access workspace tasks. Task approval cannot skip the `REVIEW_REQUIRED` state. The planner proposes steps and likely files; the patch provider generates complete file replacements from bounded repository context. The isolated worker applies and validates them. Approved branch publishing and pull-request creation are the next milestone.
 
 ## Authentication API
 
