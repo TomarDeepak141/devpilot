@@ -25,6 +25,7 @@ import com.devpilot.task.planning.TaskPlan;
 import com.devpilot.task.planning.TaskPlanningProvider;
 import com.devpilot.task.repository.CodingTaskRepository;
 import com.devpilot.task.repository.TaskEventRepository;
+import com.devpilot.task.repository.PullRequestRecordRepository;
 import com.devpilot.workspace.repository.WorkspaceMembershipRepository;
 
 import org.springframework.http.HttpStatus;
@@ -44,6 +45,7 @@ public class TaskService {
     private final ObjectMapper objectMapper;
     private final ExecutionService executionService;
     private final PullRequestPublishingService pullRequestPublishingService;
+    private final PullRequestRecordRepository pullRequestRecordRepository;
 
     public TaskService(CodingTaskRepository taskRepository, TaskEventRepository eventRepository,
             WorkspaceRepositoryRepository workspaceRepositoryRepository,
@@ -51,7 +53,8 @@ public class TaskService {
             RepositoryAnalysisRepository analysisRepository,
             RepositoryFileRepository fileRepository,
             TaskPlanningProvider planningProvider, ObjectMapper objectMapper,
-            ExecutionService executionService, PullRequestPublishingService pullRequestPublishingService) {
+            ExecutionService executionService, PullRequestPublishingService pullRequestPublishingService,
+            PullRequestRecordRepository pullRequestRecordRepository) {
         this.taskRepository = taskRepository;
         this.eventRepository = eventRepository;
         this.workspaceRepositoryRepository = workspaceRepositoryRepository;
@@ -62,6 +65,7 @@ public class TaskService {
         this.objectMapper = objectMapper;
         this.executionService = executionService;
         this.pullRequestPublishingService = pullRequestPublishingService;
+        this.pullRequestRecordRepository = pullRequestRecordRepository;
     }
 
     @Transactional
@@ -99,6 +103,16 @@ public class TaskService {
         requireMember(userId, workspaceId);
         return taskRepository.findAllByWorkspaceIdOrderByCreatedAtDesc(workspaceId)
                 .stream().map(TaskResponse::from).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<PullRequestResponse> pullRequests(UUID userId, UUID workspaceId) {
+        requireMember(userId, workspaceId);
+        List<UUID> taskIds = taskRepository.findAllByWorkspaceIdOrderByCreatedAtDesc(workspaceId)
+                .stream().map(CodingTask::getId).toList();
+        if (taskIds.isEmpty()) return List.of();
+        return pullRequestRecordRepository.findAllByTaskIdInOrderByCreatedAtDesc(taskIds)
+                .stream().map(PullRequestResponse::from).toList();
     }
 
     @Transactional(readOnly = true)
