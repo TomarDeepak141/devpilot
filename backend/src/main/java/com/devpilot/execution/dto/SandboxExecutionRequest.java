@@ -2,6 +2,7 @@ package com.devpilot.execution.dto;
 
 import java.util.List;
 import java.util.UUID;
+import com.devpilot.agent.patch.PatchFile;
 
 public record SandboxExecutionRequest(
         UUID executionId,
@@ -15,5 +16,6 @@ public record SandboxExecutionRequest(
         List<String> testCommands,
         int timeoutSeconds,
         long memoryLimitMb,
-        int cpuLimit
+        int cpuLimit,
+        List<PatchFile> patchFiles
 ) {}
