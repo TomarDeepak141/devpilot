@@ -6,7 +6,7 @@ RUN mvn --batch-mode --no-transfer-progress -DskipTests package
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
-RUN useradd --system --uid 10001 --create-home devpilot
+RUN apt-get update && apt-get install -y --no-install-recommends curl     && rm -rf /var/lib/apt/lists/*     && useradd --system --uid 10001 --create-home devpilot
 COPY --from=build /workspace/target/devpilot-backend-0.0.1-SNAPSHOT.jar /app/app.jar
 USER 10001:10001
 EXPOSE 8080
