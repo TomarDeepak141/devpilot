@@ -7,5 +7,6 @@ import com.devpilot.github.entity.GitHubConnection;
 
 public interface GitHubConnectionRepository extends JpaRepository<GitHubConnection, UUID> {
     Optional<GitHubConnection> findByUserId(UUID userId);
+    Optional<GitHubConnection> findByGithubUserId(Long githubUserId);
     void deleteByUserId(UUID userId);
 }
