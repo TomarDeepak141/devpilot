@@ -27,10 +27,20 @@ public class RemoteSandboxRunner implements SandboxRunner {
     @Override
     public void cancel(java.util.UUID executionId) {
         if (runnerUrl.isBlank() || runnerToken.isBlank()) return;
+        validateRunnerUrl();
         restClient.delete()
                 .uri(runnerUrl.replaceAll("/+$", "") + "/v1/executions/" + executionId)
                 .headers(headers -> headers.setBearerAuth(runnerToken))
                 .retrieve().toBodilessEntity();
+    }
+
+    private void validateRunnerUrl() {
+        if (!runnerUrl.startsWith("https://") && !runnerUrl.startsWith("http://localhost")
+                && !runnerUrl.startsWith("http://127.0.0.1")
+                && !runnerUrl.startsWith("http://execution-worker")) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "The execution worker URL must use HTTPS outside localhost.");
+        }
     }
 
     @Override
@@ -39,12 +49,7 @@ public class RemoteSandboxRunner implements SandboxRunner {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "The isolated execution worker is not configured. Set DEVPILOT_RUNNER_URL and DEVPILOT_RUNNER_TOKEN.");
         }
-        if (!runnerUrl.startsWith("https://") && !runnerUrl.startsWith("http://localhost")
-                && !runnerUrl.startsWith("http://127.0.0.1")
-                && !runnerUrl.startsWith("http://execution-worker")) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "The execution worker URL must use HTTPS outside localhost.");
-        }
+        validateRunnerUrl();
         try {
             ExecutionResult result = restClient.post()
                     .uri(runnerUrl.replaceAll("/+$", "") + "/v1/executions")
