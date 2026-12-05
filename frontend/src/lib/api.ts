@@ -10,7 +10,7 @@ export class ApiError extends Error {
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-  const response = await fetch(`/api/backend/${path.replace(/^\\/+/, "")}`, {
+  const response = await fetch(`/api/backend/${path.replace(/^\/+/, "")}`, {
     ...init,
     credentials: "same-origin",
     headers,
