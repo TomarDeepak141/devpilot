@@ -13,11 +13,14 @@ import com.devpilot.intelligence.entity.RepositoryFile;
 import com.devpilot.intelligence.repository.RepositoryAnalysisRepository;
 import com.devpilot.intelligence.repository.RepositoryFileRepository;
 import com.devpilot.task.dto.CreateTaskRequest;
+import com.devpilot.task.dto.PullRequestResponse;
+import com.devpilot.task.dto.TaskApprovalResponse;
 import com.devpilot.task.dto.TaskEventResponse;
 import com.devpilot.task.dto.TaskResponse;
 import com.devpilot.task.entity.CodingTask;
 import com.devpilot.task.entity.TaskEvent;
 import com.devpilot.task.entity.TaskStatus;
+import com.devpilot.workspace.entity.WorkspaceRole;
 import com.devpilot.task.planning.TaskPlan;
 import com.devpilot.task.planning.TaskPlanningProvider;
 import com.devpilot.task.repository.CodingTaskRepository;
@@ -40,6 +43,7 @@ public class TaskService {
     private final TaskPlanningProvider planningProvider;
     private final ObjectMapper objectMapper;
     private final ExecutionService executionService;
+    private final PullRequestPublishingService pullRequestPublishingService;
 
     public TaskService(CodingTaskRepository taskRepository, TaskEventRepository eventRepository,
             WorkspaceRepositoryRepository workspaceRepositoryRepository,
@@ -47,7 +51,7 @@ public class TaskService {
             RepositoryAnalysisRepository analysisRepository,
             RepositoryFileRepository fileRepository,
             TaskPlanningProvider planningProvider, ObjectMapper objectMapper,
-            ExecutionService executionService) {
+            ExecutionService executionService, PullRequestPublishingService pullRequestPublishingService) {
         this.taskRepository = taskRepository;
         this.eventRepository = eventRepository;
         this.workspaceRepositoryRepository = workspaceRepositoryRepository;
@@ -57,6 +61,7 @@ public class TaskService {
         this.planningProvider = planningProvider;
         this.objectMapper = objectMapper;
         this.executionService = executionService;
+        this.pullRequestPublishingService = pullRequestPublishingService;
     }
 
     @Transactional
@@ -137,16 +142,26 @@ public class TaskService {
     }
 
     @Transactional
-    public TaskResponse approve(UUID userId, UUID workspaceId, UUID taskId) {
+    public TaskApprovalResponse approve(UUID userId, UUID workspaceId, UUID taskId) {
         CodingTask task = requireTask(userId, workspaceId, taskId);
+        if (!task.getCreatedBy().equals(userId)) {
+            var membership = membershipRepository.findByWorkspaceIdAndUserId(workspaceId, userId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found."));
+            if (membership.getRole() != WorkspaceRole.OWNER && membership.getRole() != WorkspaceRole.ADMIN) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Only the task creator or a workspace administrator can approve and publish changes.");
+            }
+        }
         if (task.getStatus() != TaskStatus.REVIEW_REQUIRED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Only tasks with a completed proposal awaiting review can be approved.");
         }
+        PullRequestResponse pullRequest = pullRequestPublishingService.publish(task);
         task.complete();
         taskRepository.save(task);
-        addEvent(task, "TASK_APPROVED", "User approved the proposed changes.", null);
-        return TaskResponse.from(task);
+        addEvent(task, "TASK_APPROVED", "User approved the validated changes; a GitHub pull request was created.",
+                "{\"pullRequestNumber\":" + pullRequest.number() + ",\"pullRequestUrl\":\"" + pullRequest.url() + "\"}");
+        return new TaskApprovalResponse(TaskResponse.from(task), pullRequest);
     }
 
     /**
