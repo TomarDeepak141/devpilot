@@ -12,23 +12,27 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
   }
 
   const jar = await cookies();
+  const refreshToken = jar.get(REFRESH_COOKIE)?.value;
   const input = action === "logout"
-    ? { refreshToken: jar.get(REFRESH_COOKIE)?.value ?? "" }
+    ? { refreshToken: refreshToken ?? "" }
     : await request.json();
 
   try {
-    const upstream = await fetch(`${API_URL}/api/v1/auth/${action}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(input),
-      cache: "no-store",
-    });
-    const payload = await upstream.json().catch(() => ({}));
-    if (!upstream.ok) {
-      return NextResponse.json(
-        { message: payload.message ?? payload.error ?? "Authentication failed." },
-        { status: upstream.status },
-      );
+    let payload: Record<string, unknown> = {};
+    if (action !== "logout" || refreshToken) {
+      const upstream = await fetch(`${API_URL}/api/v1/auth/${action}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+        cache: "no-store",
+      });
+      payload = await upstream.json().catch(() => ({}));
+      if (!upstream.ok && action !== "logout") {
+        return NextResponse.json(
+          { message: payload.message ?? payload.error ?? "Authentication failed." },
+          { status: upstream.status },
+        );
+      }
     }
 
     const response = NextResponse.json(action === "logout"
@@ -41,11 +45,11 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
     }
 
     const secure = process.env.NODE_ENV === "production";
-    response.cookies.set(ACCESS_COOKIE, payload.accessToken, {
+    response.cookies.set(ACCESS_COOKIE, String(payload.accessToken), {
       httpOnly: true, secure, sameSite: "lax", path: "/",
       maxAge: Math.max(60, Number(payload.accessTokenExpiresIn ?? 900)),
     });
-    response.cookies.set(REFRESH_COOKIE, payload.refreshToken, {
+    response.cookies.set(REFRESH_COOKIE, String(payload.refreshToken), {
       httpOnly: true, secure, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 30,
     });
     return response;
