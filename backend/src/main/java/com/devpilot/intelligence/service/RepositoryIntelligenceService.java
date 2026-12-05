@@ -119,17 +119,13 @@ public class RepositoryIntelligenceService {
 
         fileRepository.deleteAllByWorkspaceRepositoryId(repositoryId);
         fileRepository.saveAll(files);
-        RepositoryAnalysis analysis = analysisRepository.findByWorkspaceRepositoryId(repositoryId)
-                .map(existing -> new RepositoryAnalysis(repositoryId, commitSha, summary,
-                        toJson(sortedLanguages), toJson(frameworks), toJson(buildCommands),
-                        toJson(testCommands), totalFiles, files.size(), truncated))
-                .orElseGet(() -> new RepositoryAnalysis(repositoryId, commitSha, summary,
-                        toJson(sortedLanguages), toJson(frameworks), toJson(buildCommands),
-                        toJson(testCommands), totalFiles, files.size(), truncated));
         analysisRepository.findByWorkspaceRepositoryId(repositoryId).ifPresent(existing -> {
             analysisRepository.delete(existing);
             analysisRepository.flush();
         });
+        RepositoryAnalysis analysis = new RepositoryAnalysis(repositoryId, commitSha, summary,
+                toJson(sortedLanguages), toJson(frameworks), toJson(buildCommands),
+                toJson(testCommands), totalFiles, files.size(), truncated);
         return RepositoryAnalysisResponse.from(analysisRepository.save(analysis));
     }
 
