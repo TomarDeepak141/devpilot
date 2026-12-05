@@ -20,16 +20,17 @@ from pydantic import BaseModel, Field
 app = FastAPI(title="DevPilot Isolated Execution Worker", docs_url=None, redoc_url=None)
 RUNNER_TOKEN = os.environ.get("DEVPILOT_RUNNER_TOKEN", "")
 MAX_ARCHIVE_BYTES = 250 * 1024 * 1024
+MAX_EXTRACTED_BYTES = 1024 * 1024 * 1024
 MAX_OUTPUT_CHARS = 180_000
 COMMAND_TIMEOUT_SECONDS = 900
 ACTIVE_CONTAINERS: dict[str, set[str]] = {}
 CANCELLED_EXECUTIONS: set[str] = set()
 EXECUTION_LOCK = threading.Lock()
-ALLOWED_COMMAND_PREFIXES = (
-    "./mvnw ", "mvn ", "./gradlew ", "gradle ", "npm run build",
-    "npm run test", "pytest", "go build ", "go test ", "cargo build",
-    "cargo test",
-)
+ALLOWED_COMMANDS = {
+    "mvn -DskipTests package", "mvn test", "gradle build", "gradle test",
+    "npm run build --if-present", "npm run test --if-present",
+    "pytest", "go build ./...", "go test ./...", "cargo build", "cargo test",
+}
 IMAGES = {
     "mvn": "maven:3.9-eclipse-temurin-21",
     "./mvnw": "maven:3.9-eclipse-temurin-21",
@@ -75,6 +76,8 @@ def safe_extract(archive: bytes, destination: Path) -> Path:
         members = tar.getmembers()
         if len(members) > 100_000:
             raise ValueError("Repository archive contains too many entries")
+        if sum(member.size for member in members) > MAX_EXTRACTED_BYTES:
+            raise ValueError("Repository archive expands beyond the 1 GiB worker limit")
         root = destination.resolve()
         for member in members:
             target = (destination / member.name).resolve()
@@ -98,7 +101,7 @@ def image_for(command: str) -> str:
 
 def run_command(client: Any, source: Path, command: str, memory_mb: int, cpu_count: int,
                 timeout_seconds: int, execution_id: str) -> tuple[int, str, str, bool]:
-    if not any(command.startswith(prefix) for prefix in ALLOWED_COMMAND_PREFIXES):
+    if command not in ALLOWED_COMMANDS:
         raise ValueError("Command is not in the worker allowlist")
     image = image_for(command)
     source.chmod(0o777)
@@ -189,6 +192,7 @@ def execute(
     started = time.monotonic()
     with EXECUTION_LOCK:
         if str(request.executionId) in CANCELLED_EXECUTIONS:
+            CANCELLED_EXECUTIONS.discard(str(request.executionId))
             return {"runnerReference": str(request.executionId), "exitCode": 130,
                     "timedOut": False, "durationMs": 0, "stdout": "",
                     "stderr": "Execution cancelled before worker start.", "failureReason": "Cancelled"}
@@ -244,6 +248,9 @@ def execute(
         failure_reason = f"{type(exc).__name__}: {str(exc)[:1000]}"
         stderr_parts.append(failure_reason)
 
+    with EXECUTION_LOCK:
+        CANCELLED_EXECUTIONS.discard(str(request.executionId))
+        ACTIVE_CONTAINERS.pop(str(request.executionId), None)
     return {
         "runnerReference": str(request.executionId),
         "exitCode": exit_code,
