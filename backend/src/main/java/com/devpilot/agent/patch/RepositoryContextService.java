@@ -6,7 +6,6 @@ import java.util.Base64;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.UUID;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -27,12 +26,12 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.server.ResponseStatusException;
-import org.springframework.web.util.UriUtils;
 
 @Service
 public class RepositoryContextService {
     private static final int MAX_FILES = 18;
     private static final int MAX_FILE_BYTES = 18_000;
+    private static final int MAX_CONTEXT_CHARS = 120_000;
     private final WorkspaceRepositoryRepository repositoryRepository;
     private final GitHubConnectionRepository connectionRepository;
     private final RepositoryAnalysisRepository analysisRepository;
@@ -87,6 +86,7 @@ public class RepositoryContextService {
                 if (bytes.length > MAX_FILE_BYTES) continue;
                 String content = new String(bytes, StandardCharsets.UTF_8);
                 if (content.indexOf('\0') >= 0) continue;
+                if (sources.stream().mapToInt(item -> item.content().length()).sum() + content.length() > MAX_CONTEXT_CHARS) break;
                 sources.add(new SourceFileContext(file.getPath(), file.getLanguage(), content));
             } catch (Exception ignored) {
                 // One unreadable or binary file should not prevent context from other files.
