@@ -12,7 +12,7 @@ import com.devpilot.github.service.GitHubTokenCipher;
 
 class GitHubTokenCipherTest {
     private final String key = Base64.getEncoder().encodeToString(
-            "devpilot-github-token-encryption-key".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            "0123456789abcdef0123456789abcdef".getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
     @Test
     void encryptsAndDecryptsTokenWithoutStoringPlaintext() {
