@@ -2,7 +2,7 @@
 
 DevPilot is an AI-assisted software engineering workspace. A developer connects a GitHub repository, describes an issue or feature, and reviews a proposed, tested patch before a pull request is created.
 
-## Current milestone: Chunk 10 — approved branch publishing and GitHub pull requests
+## Current milestone: Chunk 11 — frontend authentication, workspaces, and GitHub repositories
 
 The project is a modular monolith:
 - **Backend:** Java 21, Spring Boot 3, Maven
@@ -252,7 +252,7 @@ The web application starts on http://localhost:3000. Sign-in and registration ar
 - [x] Chunk 8: isolated Docker execution worker, job history, bounded logs, and cancellation
 - [x] Chunk 9: AI patch generation, isolated patch application, validation, and review diff
 - [x] Chunk 10: approved branch publishing, GitHub pull requests, and human review workflow
-- [ ] Chunk 11: frontend foundation, authentication, workspace and repository screens
+- [x] Chunk 11: frontend foundation, authentication, workspace and repository screens
 - [ ] Chunk 12: task creation, execution timeline, diff viewer and approval UX
 - [ ] Chunk 13: pull-request views, settings and usage/observability screens
 - [ ] Chunk 14: end-to-end tests, security hardening and operational reliability
