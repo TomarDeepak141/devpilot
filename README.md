@@ -2,7 +2,7 @@
 
 DevPilot is an AI-assisted software engineering workspace. A developer connects a GitHub repository, describes an issue or feature, and reviews a proposed, tested patch before a pull request is created.
 
-## Current milestone: Chunk 7 — task lifecycle and agent planning
+## Current milestone: Chunk 8 — isolated execution and baseline validation
 
 The project is a modular monolith:
 - **Backend:** Java 21, Spring Boot 3, Maven
@@ -105,6 +105,24 @@ Indexing requires workspace membership, a connected GitHub account, and a reposi
 
 Isolated cloning, source-content parsing, semantic embeddings, and execution of build/test commands are deliberately deferred to later milestones. Never execute untrusted repository scripts in the API process.
 
+## Isolated execution worker
+
+The backend queues an execution job when a task is started. The worker fetches a bounded GitHub source archive, then runs only repository-detected build/test commands inside disposable Docker containers. The worker does not execute repository scripts in the Spring Boot process.
+
+Local setup:
+
+1. Copy .env.example to .env.
+2. Generate a long random DEVPILOT_RUNNER_TOKEN (for example, openssl rand -hex 32) and put it in .env.
+3. Start PostgreSQL and the worker with docker compose up -d --build.
+4. Export the same DEVPILOT_RUNNER_TOKEN in the shell that starts the backend, then run the backend as documented above.
+
+The worker listens only on 127.0.0.1:8090 on the host. Its authenticated API is internal; do not expose it publicly. It mounts the Docker socket and therefore has host-level Docker control. Treat the worker as privileged infrastructure: use a dedicated VM/host for production, protect the runner token, restrict network access, and never run the worker on a machine containing sensitive workloads. Build containers themselves run with no network, a read-only root filesystem, dropped Linux capabilities, no-new-privileges, a non-root user, 1 GiB memory, one CPU, a 256-process limit, a 128 MiB temporary filesystem, and a 15-minute overall execution timeout. Source archives are capped at 250 MiB and output is bounded.
+
+- GET http://localhost:8090/health — worker health check.
+- GET /api/v1/workspaces/{workspaceId}/tasks/{taskId}/executions — list execution jobs.
+- GET /api/v1/workspaces/{workspaceId}/tasks/{taskId}/executions/{executionId} — retrieve logs, exit code, timeout and status.
+
+Execution currently performs baseline build/test checks against the repository's default branch. It does not yet generate a code patch or create a task-specific branch; therefore a successful baseline check does not move the task to REVIEW_REQUIRED. The task remains IN_PROGRESS until a later patch-generation milestone produces a diff. Containers have no network, so builds that need uncached external dependencies may fail; a controlled dependency proxy is a future improvement. Task cancellation signals the worker to stop its active container.
 ## Task lifecycle and planning
 
 Tasks are scoped to a workspace and one of its connected repositories. A repository must be indexed before a task can be created. The current planner is a deterministic provider behind the `TaskPlanningProvider` interface; this establishes a replaceable boundary for a hosted LLM integration without coupling task persistence or lifecycle logic to a model vendor.
@@ -226,5 +244,6 @@ The web application starts on http://localhost:3000.
 - [x] Chunk 5: GitHub OAuth and workspace repository integration
 - [x] Chunk 6: repository tree indexing and stack detection
 - [x] Chunk 7: task lifecycle, event history, and planning provider abstraction
-- [ ] Chunk 8: isolated execution and test reporting
+- [x] Chunk 8: isolated Docker execution worker, job history, bounded logs, and cancellation
+- [ ] Chunk 9: AI patch generation, diff review, and pull-request creation
 - [ ] Chunk 9: human review and pull-request creation
