@@ -131,7 +131,8 @@ public class TaskService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, exception.getMessage());
         }
         taskRepository.save(task);
-        addEvent(task, "TASK_CANCELLED", "Task cancelled by a workspace member.", null);
+        executionService.cancelActive(taskId);
+        addEvent(task, "TASK_CANCELLED", "Task cancelled by a workspace member; active sandbox jobs were signalled to stop.", null);
         return TaskResponse.from(task);
     }
 
