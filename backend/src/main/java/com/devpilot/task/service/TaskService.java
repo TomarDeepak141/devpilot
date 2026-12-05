@@ -77,16 +77,11 @@ public class TaskService {
             taskRepository.save(task);
             addEvent(task, "PLAN_READY", "A proposed task plan is ready for review.", null);
             return TaskResponse.from(task);
-        } catch (JsonProcessingException exception) {
-            task.fail("Could not serialize the generated task plan.");
-            taskRepository.save(task);
-            addEvent(task, "TASK_FAILED", "Task planning failed.", null);
-            throw new IllegalStateException("Could not serialize task plan.", exception);
-        } catch (RuntimeException exception) {
+        } catch (JsonProcessingException | RuntimeException exception) {
             task.fail("Task planning failed: " + safeMessage(exception));
             taskRepository.save(task);
             addEvent(task, "TASK_FAILED", "Task planning failed.", null);
-            throw exception;
+            return TaskResponse.from(task);
         }
     }
 
