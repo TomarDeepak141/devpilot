@@ -65,7 +65,6 @@ class AuthFlowIntegrationTest {
 
         JsonNode registered = objectMapper.readTree(registrationResponse);
         String accessToken = registered.get("accessToken").asText();
-        String refreshToken = registered.get("refreshToken").asText();
 
         mockMvc.perform(get("/api/v1/auth/me")
                         .header("Authorization", "Bearer " + accessToken))
