@@ -54,3 +54,14 @@ jobs:
       - name: Build frontend
         working-directory: frontend
         run: npm run build
+
+  container-images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build backend image
+        run: docker build -t devpilot-backend:ci ./backend
+      - name: Build frontend image
+        run: docker build -t devpilot-frontend:ci ./frontend
+      - name: Build execution worker image
+        run: docker build -t devpilot-execution-worker:ci ./execution-worker
