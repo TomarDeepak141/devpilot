@@ -7,6 +7,7 @@ import secrets
 import tarfile
 import tempfile
 import time
+import threading
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -21,6 +22,9 @@ RUNNER_TOKEN = os.environ.get("DEVPILOT_RUNNER_TOKEN", "")
 MAX_ARCHIVE_BYTES = 250 * 1024 * 1024
 MAX_OUTPUT_CHARS = 180_000
 COMMAND_TIMEOUT_SECONDS = 900
+ACTIVE_CONTAINERS: dict[str, set[str]] = {}
+CANCELLED_EXECUTIONS: set[str] = set()
+EXECUTION_LOCK = threading.Lock()
 ALLOWED_COMMAND_PREFIXES = (
     "./mvnw ", "mvn ", "./gradlew ", "gradle ", "npm run build",
     "npm run test", "pytest", "go build ", "go test ", "cargo build",
@@ -93,7 +97,7 @@ def image_for(command: str) -> str:
 
 
 def run_command(client: Any, source: Path, command: str, memory_mb: int, cpu_count: int,
-                timeout_seconds: int) -> tuple[int, str, str, bool]:
+                timeout_seconds: int, execution_id: str) -> tuple[int, str, str, bool]:
     if not any(command.startswith(prefix) for prefix in ALLOWED_COMMAND_PREFIXES):
         raise ValueError("Command is not in the worker allowlist")
     image = image_for(command)
@@ -101,6 +105,9 @@ def run_command(client: Any, source: Path, command: str, memory_mb: int, cpu_cou
     for child in source.rglob("*"):
         if child.is_dir():
             child.chmod(0o777)
+    with EXECUTION_LOCK:
+        if execution_id in CANCELLED_EXECUTIONS:
+            return 130, "", "Execution cancelled before container start.", False
     container = client.containers.run(
         image=image,
         command=["sh", "-lc", command],
@@ -119,8 +126,14 @@ def run_command(client: Any, source: Path, command: str, memory_mb: int, cpu_cou
         environment={"CI": "true", "HOME": "/tmp"},
         labels={"com.devpilot.execution": "true"},
     )
+    with EXECUTION_LOCK:
+        ACTIVE_CONTAINERS.setdefault(execution_id, set()).add(container.id)
+        cancelled_during_start = execution_id in CANCELLED_EXECUTIONS
     timed_out = False
     try:
+        if cancelled_during_start:
+            container.kill()
+            return 130, "", "Execution cancelled.", False
         try:
             result = container.wait(timeout=timeout_seconds)
             exit_code = int(result.get("StatusCode", 1))
@@ -138,6 +151,27 @@ def run_command(client: Any, source: Path, command: str, memory_mb: int, cpu_cou
             container.remove(force=True)
         except Exception:
             pass
+        with EXECUTION_LOCK:
+            ACTIVE_CONTAINERS.get(execution_id, set()).discard(container.id)
+
+
+@app.delete("/v1/executions/{execution_id}")
+def cancel_execution(execution_id: UUID, authorization: str | None = Header(default=None)) -> dict[str, str]:
+    require_runner_token(authorization)
+    key = str(execution_id)
+    with EXECUTION_LOCK:
+        CANCELLED_EXECUTIONS.add(key)
+        container_ids = list(ACTIVE_CONTAINERS.get(key, set()))
+    try:
+        client = docker.from_env()
+        for container_id in container_ids:
+            try:
+                client.containers.get(container_id).kill()
+            except docker.errors.NotFound:
+                pass
+    except Exception:
+        pass
+    return {"status": "cancellation_requested"}
 
 
 @app.post("/v1/executions")
@@ -153,6 +187,11 @@ def execute(
         raise HTTPException(status_code=503, detail="Docker sandbox is unavailable")
 
     started = time.monotonic()
+    with EXECUTION_LOCK:
+        if str(request.executionId) in CANCELLED_EXECUTIONS:
+            return {"runnerReference": str(request.executionId), "exitCode": 130,
+                    "timedOut": False, "durationMs": 0, "stdout": "",
+                    "stderr": "Execution cancelled before worker start.", "failureReason": "Cancelled"}
     stdout_parts: list[str] = []
     stderr_parts: list[str] = []
     exit_code = 0
@@ -190,7 +229,7 @@ def execute(
                     break
                 code, out, err, command_timed_out = run_command(
                     client, source, command, request.memoryLimitMb,
-                    request.cpuLimit, remaining
+                    request.cpuLimit, remaining, str(request.executionId)
                 )
                 stdout_parts.append(f"$ {command}\n{out}")
                 if err:
