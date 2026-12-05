@@ -246,4 +246,3 @@ The web application starts on http://localhost:3000.
 - [x] Chunk 7: task lifecycle, event history, and planning provider abstraction
 - [x] Chunk 8: isolated Docker execution worker, job history, bounded logs, and cancellation
 - [ ] Chunk 9: AI patch generation, diff review, and pull-request creation
-- [ ] Chunk 9: human review and pull-request creation
