@@ -2,7 +2,7 @@
 
 DevPilot is an AI-assisted software engineering workspace. A developer connects a GitHub repository, describes an issue or feature, and reviews a proposed, tested patch before a pull request is created.
 
-## Current milestone: Chunk 12 — task creation, execution timeline, and patch review
+## Current milestone: Chunk 13 — PR management, workspace settings, and usage dashboard
 
 The project is a modular monolith:
 - **Backend:** Java 21, Spring Boot 3, Maven
@@ -125,6 +125,14 @@ The worker listens only on 127.0.0.1:8090 on the host. Its authenticated API is 
 - GET /api/v1/workspaces/{workspaceId}/tasks/{taskId}/executions/{executionId} — retrieve logs, exit code, timeout, patch summary, proposed branch name, base commit, and unified diff.
 
 The patch pipeline creates and validates a proposed patch and exposes its diff for human review. The frontend workspace now lists coding tasks and provides a task creation form. The task detail view renders the planning result, event timeline, execution history, latest patch diff, worker stdout/stderr, and actions to start/cancel/retry or approve a task. While a task is PLANNING or IN_PROGRESS, the detail view refreshes task events and execution state every four seconds. Approval calls the backend's explicit approval endpoint; only then does the backend publish the proposed branch and open a GitHub pull request. No repository write occurs during generation or validation. Publishing happens only after an explicit approval request: DevPilot creates Git blobs, a tree and commit from the exact validated base commit, creates the proposed branch, and opens a GitHub pull request. The task is marked COMPLETED only after the pull request has been recorded successfully. If the repository changes after indexing, re-index before starting the task. Containers have no network, so builds that need uncached external dependencies may fail; a controlled dependency proxy is a future improvement. Task cancellation signals the worker to stop its active container.
+
+## Pull requests and workspace analytics
+
+The workspace navigation includes a pull-request list, settings, and usage views.
+
+- `GET /api/v1/workspaces/{workspaceId}/tasks/pull-requests` — list saved pull requests created from approved tasks. Each record links to its source task, repository, branch, target branch, GitHub URL, and creation time.
+- Workspace settings use the existing workspace rename, member list/add/remove, current-user profile, and GitHub connection/disconnect APIs. Adding members requires an existing DevPilot account and owner/admin access.
+- Usage analytics aggregate saved task, repository, execution, and pull-request records in the frontend. Execution duration and pass/failure counts are recorded; model token counts and provider costs are not currently persisted and are therefore not displayed.
 
 ## Task lifecycle and planning
 
