@@ -16,10 +16,12 @@ This configuration prepares DevPilot for the agreed demo stack: a Next.js fronte
 
 When the accounts are ready, create a Neon PostgreSQL database and set the Render Blueprint's required values:
 
-- `SPRING_DATASOURCE_URL`: Neon JDBC URL in the form `jdbc:postgresql://<host>/<database>?sslmode=require`.
+- `SPRING_DATASOURCE_URL`: use Neon's pooled host in JDBC form: `jdbc:postgresql://<pooled-host>/<database>?sslmode=require&channelBinding=require`. For JDBC, the parameter is camel-cased as `channelBinding`.
 - `SPRING_DATASOURCE_USERNAME`: Neon database role.
-- `SPRING_DATASOURCE_PASSWORD`: Neon database password.
+- `SPRING_DATASOURCE_PASSWORD`: Neon database password. Rotate any password that has been shared in chat before using it.
 - `JWT_SECRET`: a freshly generated Base64 secret containing at least 32 random bytes.
+
+The API uses Spring's `SPRING_DATASOURCE_*` variables, not `DATABASE_URL`. The PostgreSQL JDBC driver is pinned to 42.7.15 so the required channel-binding option is supported with current security fixes.
 
 The Next.js Worker is configured to call `https://devpilot-api.onrender.com`. The Render service is named `devpilot-api` to match. If Render assigns a different hostname, update `DEVPILOT_API_URL` in `frontend/wrangler.jsonc` before deploying.
 
