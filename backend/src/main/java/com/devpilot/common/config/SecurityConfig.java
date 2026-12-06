@@ -32,7 +32,10 @@ public class SecurityConfig {
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(
-                        (request, response, exception) -> response.sendError(401)))
+                        (request, response, exception) -> {
+                            response.setHeader("X-DevPilot-Auth-Required", "true");
+                            response.sendError(401);
+                        }))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/auth/register",
