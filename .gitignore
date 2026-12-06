@@ -27,3 +27,4 @@ pnpm-debug.log*
 *.iml
 .DS_Store
 Thumbs.db
+.neon

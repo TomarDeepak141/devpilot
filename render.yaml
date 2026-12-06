@@ -3,7 +3,7 @@ services:
     name: devpilot-api
     runtime: docker
     plan: free
-    region: oregon
+    region: frankfurt
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
     healthCheckPath: /api/v1/health
