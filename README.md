@@ -291,20 +291,21 @@ The web application starts on http://localhost:3000. Sign-in and registration ar
 - [ ] Chunk 15: production deployment and release
 
 
-## GitHub Codespaces (browser-based development)
+## GitHub Codespaces (simple browser-based development)
 
-A Codespaces configuration is included for trying DevPilot without running its services on your personal computer.
+The Codespaces setup intentionally does **not** install Docker or start the full production stack. It prepares the frontend so you can work in a browser without installing tools on your personal computer.
 
 1. Open the repository on GitHub and choose **Code → Codespaces → Create codespace on main**.
-2. Wait for the Codespace setup to finish. It prepares private development secrets in `.env.production`; that file is ignored by Git and must never be committed.
-3. Start the stack in the Codespaces terminal:
+2. Wait for setup to finish. It installs the frontend dependencies.
+3. In the Codespaces terminal, run:
 
    ```bash
-   docker compose --env-file .env.production -f docker-compose.production.yml up -d --build
+   bash scripts/start-dev.sh
    ```
 
-4. Open the forwarded **3000** port to use the web app. The Codespace must remain running while you use it. Stop the Codespace when finished to conserve the included monthly allowance.
+4. Open the forwarded **3000** port when Codespaces offers it.
 
-This is a temporary development environment, not always-on hosting. GitHub's included Codespaces quota depends on your account plan and usage; check the Codespaces billing page before starting and do not enable paid overages. The app starts without an AI API key or GitHub OAuth credentials, but AI patch generation and GitHub account linking remain unavailable until those optional integrations are configured.
+This lightweight mode starts the frontend only. Backend-dependent features such as registration, sign-in, workspaces, and repository operations need the backend and database; those are not started by this command. Production Docker deployment remains documented above and is separate from this beginner-friendly frontend workflow.
 
-**Security:** the execution worker uses the Docker socket to launch isolated test containers. Treat this as a personal development environment only; do not use it for untrusted public users or sensitive workloads.
+This is a temporary development environment, not always-on hosting. Check your included Codespaces quota before use and do not enable paid overages. Stop the Codespace when you finish.
+ the execution worker uses the Docker socket to launch isolated test containers. Treat this as a personal development environment only; do not use it for untrusted public users or sensitive workloads.
