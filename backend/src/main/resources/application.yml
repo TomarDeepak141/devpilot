@@ -20,6 +20,7 @@ spring:
 
 app:
   execution:
+    enabled: ${DEVPILOT_EXECUTION_ENABLED:true}
     runner-url: ${DEVPILOT_RUNNER_URL:http://localhost:8090}
     runner-token: ${DEVPILOT_RUNNER_TOKEN:}
   agent:

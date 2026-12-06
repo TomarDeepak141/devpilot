@@ -28,6 +28,7 @@ import com.devpilot.task.repository.CodingTaskRepository;
 import com.devpilot.task.repository.TaskEventRepository;
 
 import org.springframework.scheduling.annotation.Async;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -45,6 +46,7 @@ public class ExecutionWorker {
     private final ObjectMapper objectMapper;
     private final PatchGenerationProvider patchProvider;
     private final RepositoryContextService repositoryContextService;
+    private final boolean executionEnabled;
 
     public ExecutionWorker(ExecutionJobRepository executionRepository,
             CodingTaskRepository taskRepository, TaskEventRepository eventRepository,
@@ -53,7 +55,8 @@ public class ExecutionWorker {
             GitHubConnectionRepository connectionRepository,
             GitHubTokenCipher tokenCipher, SandboxRunner sandboxRunner,
             ObjectMapper objectMapper, PatchGenerationProvider patchProvider,
-            RepositoryContextService repositoryContextService) {
+            RepositoryContextService repositoryContextService,
+            @Value("${app.execution.enabled:true}") boolean executionEnabled) {
         this.executionRepository = executionRepository;
         this.taskRepository = taskRepository;
         this.eventRepository = eventRepository;
@@ -65,11 +68,13 @@ public class ExecutionWorker {
         this.objectMapper = objectMapper;
         this.patchProvider = patchProvider;
         this.repositoryContextService = repositoryContextService;
+        this.executionEnabled = executionEnabled;
     }
 
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onExecutionRequested(ExecutionRequestedEvent event) {
+        if (!executionEnabled) return;
         ExecutionJob job = executionRepository.findById(event.executionId()).orElse(null);
         if (job == null || job.getStatus() != ExecutionStatus.QUEUED) return;
         CodingTask task = taskRepository.findById(job.getTaskId()).orElse(null);

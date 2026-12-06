@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: devpilot-api
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/v1/health
+    autoDeploy: false
+    envVars:
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: SPRING_DATASOURCE_USERNAME
+        sync: false
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: DEVPILOT_EXECUTION_ENABLED
+        value: "false"
+      - key: DEVPILOT_LLM_API_KEY
+        value: ""
