@@ -1,21 +1,15 @@
 {
-  "name": "DevPilot Cloud Development",
-  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
-  "features": {
-    "ghcr.io/devcontainers/features/docker-in-docker:2": {
-      "moby": true,
-      "installDockerBuildx": true
-    }
-  },
+  "name": "DevPilot Browser Development",
+  "image": "mcr.microsoft.com/devcontainers/universal:2",
   "forwardPorts": [
     3000
   ],
   "portsAttributes": {
     "3000": {
-      "label": "DevPilot web app",
+      "label": "DevPilot frontend",
       "onAutoForward": "openBrowser"
     }
   },
   "postCreateCommand": "bash .devcontainer/setup.sh",
-  "remoteUser": "vscode"
+  "remoteUser": "codespace"
 }
