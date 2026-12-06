@@ -65,3 +65,36 @@ jobs:
         run: docker build -t devpilot-frontend:ci ./frontend
       - name: Build execution worker image
         run: docker build -t devpilot-execution-worker:ci ./execution-worker
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [backend, execution-worker, frontend, container-images]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm install --no-audit --no-fund
+      - name: Deploy frontend to Cloudflare Workers
+        working-directory: frontend
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Cloudflare deployment skipped; configure CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID."
+          else
+            npm run deploy
+          fi
+      - name: Trigger Render API deployment
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "Render deployment skipped; configure RENDER_DEPLOY_HOOK_URL."
+          else
+            curl --fail --silent --show-error --request POST "$RENDER_DEPLOY_HOOK_URL"
+          fi

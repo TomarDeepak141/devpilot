@@ -13,22 +13,13 @@ The project is a modular monolith:
 Redis, Kafka, vector search, and AI-agent workflows are intentionally deferred until the core application foundation is working.
 
 
-## Production deployment
+## Free demo deployment
 
-The repository includes production Dockerfiles and `docker-compose.production.yml`. This compose stack runs PostgreSQL, the execution worker, the Spring Boot API, and the Next.js frontend on a private Docker network. Only the frontend is published, bound to host loopback by default (`127.0.0.1:3000)); place a TLS-terminating reverse proxy such as Caddy, Nginx, or a managed HTTPS load balancer in front of it. Do not expose the backend, database, or worker ports publicly.
+The prepared ₹0 demo configuration uses Cloudflare Workers for the Next.js frontend, Render's Free web service for the Spring Boot API, Neon for PostgreSQL, and GitHub Actions for deployment. See [`DEPLOYMENT.md`](DEPLOYMENT.md) for required environment values and setup order. The repository configuration creates no accounts or services and does not deploy anything by itself.
 
-1. Provision a dedicated Linux VM/host with Docker Engine and the Compose plugin. The execution worker mounts `/var/run/docker.sock` and therefore has host-level Docker control. Do not colocate it with sensitive workloads; for stronger isolation, run the worker on a separate dedicated host and restrict access to the backend.
-2. Copy `.env.production.example` to `.env.production`. Set the database password, JWT secret, and runner token. Generate the JWT secret with `openssl rand -base64 32` and the runner token with `openssl rand -hex 32`. Never commit the populated file or share these secrets in chat.
-3. GitHub OAuth is optional at startup. Leave its values blank to run without GitHub integration; when ready, configure a GitHub OAuth App with an exact public HTTPS callback URL and set its client ID, secret, callback URL, and a 32-byte Base64 encryption key. Generate the GitHub encryption key with `openssl rand -base64 32`.
-4. The LLM API key is optional at startup. Leave `DEVPILOT_LLM_API_KEY` blank for zero-cost mode. The application starts, but AI patch generation is unavailable and returns HTTP 503 until a provider key is configured.
-5. Configure DNS and a TLS reverse proxy to forward HTTPS requests to `http://127.0.0.1:3000`. Ensure forwarded host/protocol headers are preserved. Do not terminate TLS at the application container or publish port 3000 directly to the public internet.
-6. Start the stack: `docker compose --env-file .env.production -f docker-compose.production.yml up -d --build`.
-7. Check service status with `docker compose --env-file .env.production -f docker-compose.production.yml ps`, then verify the public HTTPS site and sign-in flow. Backend actuator health is intentionally not published publicly.
-8. Back up the PostgreSQL volume and test restoration before accepting production data. Store backups off-host, encrypt them, and define a retention policy. Rotate OAuth, LLM, runner, and signing secrets through a planned maintenance procedure.
+The public demo configuration explicitly disables code execution and does not create or expose the Docker execution worker. AI patch generation also remains unavailable until a provider key is configured. Free services can sleep, restart, or be suspended at their limits, so this setup is for a demo rather than production workloads.
 
-The production compose file does not publish PostgreSQL, backend, or worker ports. The worker is health-checked internally. The frontend runs Next.js standalone output as a non-root user; the backend runs on a Java 21 JRE as a non-root user. CI builds all three container images in addition to running backend, worker, and frontend checks.
-
-**Release gate:** a successful CI build is not a live deployment. Production release still requires operator-provided infrastructure, DNS/TLS, GitHub OAuth configuration, secret injection, a verified database backup/restore, and a real end-to-end smoke test using a test repository. Do not treat placeholder environment values as deployable configuration.
+The existing Docker Compose files remain available for local development and separately managed deployments; they are not part of this free demo stack.
 
 ## Prerequisites
 

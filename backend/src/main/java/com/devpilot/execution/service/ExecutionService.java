@@ -21,6 +21,7 @@ import com.devpilot.task.repository.TaskEventRepository;
 import com.devpilot.workspace.repository.WorkspaceMembershipRepository;
 
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +38,7 @@ public class ExecutionService {
     private final RepositoryAnalysisRepository analysisRepository;
     private final ObjectMapper objectMapper;
     private final SandboxRunner sandboxRunner;
+    private final boolean executionEnabled;
 
     public ExecutionService(ExecutionJobRepository executionRepository,
             CodingTaskRepository taskRepository, TaskEventRepository taskEventRepository,
@@ -44,7 +46,8 @@ public class ExecutionService {
             ApplicationEventPublisher eventPublisher,
             WorkspaceRepositoryRepository workspaceRepositoryRepository,
             RepositoryAnalysisRepository analysisRepository,
-            ObjectMapper objectMapper, SandboxRunner sandboxRunner) {
+            ObjectMapper objectMapper, SandboxRunner sandboxRunner,
+            @Value("${app.execution.enabled:true}") boolean executionEnabled) {
         this.executionRepository = executionRepository;
         this.taskRepository = taskRepository;
         this.taskEventRepository = taskEventRepository;
@@ -54,10 +57,15 @@ public class ExecutionService {
         this.analysisRepository = analysisRepository;
         this.objectMapper = objectMapper;
         this.sandboxRunner = sandboxRunner;
+        this.executionEnabled = executionEnabled;
     }
 
     @Transactional
     public ExecutionJobResponse submit(UUID userId, UUID workspaceId, UUID taskId) {
+        if (!executionEnabled) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Code execution is disabled for this deployment.");
+        }
         if (!membershipRepository.existsByWorkspaceIdAndUserId(workspaceId, userId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found.");
         }

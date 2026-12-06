@@ -1,4 +1,6 @@
 spring:
+  config:
+    import: optional:file:./.env.local[.properties]
   application:
     name: devpilot-backend
   datasource:
@@ -20,6 +22,7 @@ spring:
 
 app:
   execution:
+    enabled: ${DEVPILOT_EXECUTION_ENABLED:true}
     runner-url: ${DEVPILOT_RUNNER_URL:http://localhost:8090}
     runner-token: ${DEVPILOT_RUNNER_TOKEN:}
   agent:
@@ -35,7 +38,7 @@ app:
       refresh-token-days: 30
 
 server:
-  port: ${SERVER_PORT:8080}
+  port: ${PORT:${SERVER_PORT:8080}}
 
 management:
   endpoints:
