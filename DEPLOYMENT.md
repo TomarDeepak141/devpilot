@@ -23,7 +23,7 @@ When the accounts are ready, create a Neon PostgreSQL database and set the Rende
 
 The API uses Spring's `SPRING_DATASOURCE_*` variables, not `DATABASE_URL`. The PostgreSQL JDBC driver is pinned to 42.7.15 so the required channel-binding option is supported with current security fixes.
 
-The Next.js Worker is configured to call `https://devpilot-api.onrender.com`. The Render service is named `devpilot-api` to match. If Render assigns a different hostname, update `DEVPILOT_API_URL` in `frontend/wrangler.jsonc` before deploying.
+The Next.js Worker is configured to call the live Render API at `https://devpilot-api-cg4x.onrender.com`. The API hostname is set in `frontend/wrangler.jsonc`; update it there if Render assigns a different hostname.
 
 ## GitHub Actions secrets
 
