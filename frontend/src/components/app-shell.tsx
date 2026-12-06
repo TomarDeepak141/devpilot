@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { api, ApiError, getErrorMessage } from "@/lib/api";
 
 type User = { id: string; email: string; displayName: string };
 
@@ -14,53 +14,95 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
+  const [slow, setSlow] = useState(false);
+  const [authError, setAuthError] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
+    const slowTimer = window.setTimeout(() => { if (active) setSlow(true); }, 7000);
+
     api<User>("api/v1/auth/me")
       .then((profile) => { if (active) setUser(profile); })
-      .catch(() => { if (active) router.replace("/login"); })
+      .catch((reason) => {
+        if (!active) return;
+        if (reason instanceof ApiError && reason.status === 401) {
+          const next = pathname.startsWith("/") && !pathname.startsWith("//") ? pathname : "/";
+          router.replace(`/login?next=${encodeURIComponent(next)}`);
+        } else {
+          setAuthError(getErrorMessage(reason));
+        }
+      })
       .finally(() => { if (active) setReady(true); });
-    return () => { active = false; };
-  }, [router]);
+
+    return () => { active = false; window.clearTimeout(slowTimer); };
+  }, [pathname, router]);
 
   async function signOut() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.replace("/login");
-    router.refresh();
+    try { await fetch("/api/auth/logout", { method: "POST" }); }
+    finally { router.replace("/login"); router.refresh(); }
   }
 
-  if (!ready || !user) {
-    return <main className="grid min-h-screen place-items-center bg-[#080b12] text-sm text-slate-400">Loading your workspace…</main>;
+  if (!ready) {
+    return (
+      <main className="app-start" role="status" aria-live="polite">
+        <div className="app-start-brand"><span className="app-start-mark">D</span><span>devpilot<span className="app-brand-dot">.</span></span></div>
+        <div className="app-start-progress" aria-hidden="true" />
+        <h1 className="app-start-title">{slow ? "Waking up your workspace." : "Getting your workspace ready."}</h1>
+        <p className="app-start-copy">{slow ? "The free API service may be starting after a quiet period. This can take a little while; you can keep this page open." : "Checking your session and preparing your workspace."}</p>
+        {slow && <div className="app-start-actions"><Link className="app-start-link" href="/login">Go to sign in</Link></div>}
+      </main>
+    );
+  }
+
+  if (!user) {
+    return (
+      <main className="app-start" role="alert">
+        <div className="app-start-brand"><span className="app-start-mark">D</span><span>devpilot<span className="app-brand-dot">.</span></span></div>
+        <h1 className="app-start-title">We couldn’t open your workspace.</h1>
+        <p className="app-start-copy">{authError || "Your session may have expired. Sign in again, or retry after the API service is available."}</p>
+        <div className="app-start-actions">
+          <Link className="app-start-link" href={`/login?next=${encodeURIComponent(pathname)}`}>Sign in</Link>
+          <button className="app-start-retry" onClick={() => window.location.reload()}>Try again</button>
+        </div>
+      </main>
+    );
   }
 
   return (
-    <div className="min-h-screen bg-[#080b12] text-slate-100">
-      <header className="sticky top-0 z-20 border-b border-white/8 bg-[#0b101a]/90 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 lg:px-8">
-          <Link href="/" className="flex items-center gap-3">
-            <span className="grid h-9 w-9 place-items-center rounded-xl bg-cyan-300 font-black text-slate-950">D</span>
-            <span className="text-lg font-semibold tracking-tight">devpilot<span className="text-cyan-300">.</span></span>
+    <div className="app-frame min-h-screen">
+      <header className="app-header">
+        <div className="app-header-inner">
+          <Link href="/" className="app-brand" onClick={() => setMenuOpen(false)}>
+            <span className="app-brand-mark">D</span>
+            <span>devpilot<span className="app-brand-dot">.</span></span>
           </Link>
-          <nav className="hidden items-center gap-7 text-sm text-slate-400 md:flex">
-            <Link className={pathname === "/" ? "text-white" : "hover:text-white"} href="/">Workspaces</Link>
+          <button
+            className="app-menu-toggle"
+            type="button"
+            aria-expanded={menuOpen}
+            aria-controls="app-primary-navigation"
+            onClick={() => setMenuOpen((open) => !open)}
+          >{menuOpen ? "Close" : "Menu"}</button>
+          <nav id="app-primary-navigation" className={`app-nav${menuOpen ? " is-open" : ""}`} aria-label="Primary navigation">
+            <Link href="/" aria-current={pathname === "/" ? "page" : undefined} onClick={() => setMenuOpen(false)}>Workspaces</Link>
             {workspaceId && <>
-              <Link className={pathname === "/workspaces/" + workspaceId ? "text-cyan-300" : "hover:text-white"} href={"/workspaces/" + workspaceId}>Overview</Link>
-              <Link className={pathname.includes("/pull-requests") ? "text-cyan-300" : "hover:text-white"} href={"/workspaces/" + workspaceId + "/pull-requests"}>Pull requests</Link>
-              <Link className={pathname.includes("/usage") ? "text-cyan-300" : "hover:text-white"} href={"/workspaces/" + workspaceId + "/usage"}>Usage</Link>
-              <Link className={pathname.includes("/settings") ? "text-cyan-300" : "hover:text-white"} href={"/workspaces/" + workspaceId + "/settings"}>Settings</Link>
+              <Link href={`/workspaces/${workspaceId}`} aria-current={pathname === `/workspaces/${workspaceId}` ? "page" : undefined} onClick={() => setMenuOpen(false)}>Overview</Link>
+              <Link href={`/workspaces/${workspaceId}/pull-requests`} aria-current={pathname.includes("/pull-requests") ? "page" : undefined} onClick={() => setMenuOpen(false)}>Pull requests</Link>
+              <Link href={`/workspaces/${workspaceId}/usage`} aria-current={pathname.includes("/usage") ? "page" : undefined} onClick={() => setMenuOpen(false)}>Usage</Link>
+              <Link href={`/workspaces/${workspaceId}/settings`} aria-current={pathname.includes("/settings") ? "page" : undefined} onClick={() => setMenuOpen(false)}>Settings</Link>
             </>}
           </nav>
-          <div className="flex items-center gap-3">
+          <div className="app-header-account">
             <div className="hidden text-right sm:block">
               <p className="text-sm font-medium text-slate-200">{user.displayName}</p>
               <p className="text-xs text-slate-500">{user.email}</p>
             </div>
-            <button onClick={signOut} className="rounded-lg border border-white/10 px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-white/25 hover:text-white">Sign out</button>
+            <button onClick={signOut} className="app-signout">Sign out</button>
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-7xl px-5 py-10 lg:px-8">{children}</main>
+      <main className="app-content">{children}</main>
     </div>
   );
 }

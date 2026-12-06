@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
-import { api, getErrorMessage } from "@/lib/api";
+import { api, ApiError, getErrorMessage } from "@/lib/api";
 
 type Workspace = { id: string; name: string; slug: string };
 type ConnectedRepository = { id: string; githubRepositoryId: number; fullName: string; htmlUrl: string; defaultBranch: string; privateRepository: boolean };
@@ -20,6 +20,7 @@ function WorkspaceContent() {
   const workspaceId = params.workspaceId;
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [connected, setConnected] = useState<ConnectedRepository[]>([]);
+  const [indexedRepositories, setIndexedRepositories] = useState<Record<string, boolean>>({});
   const [available, setAvailable] = useState<GitHubRepository[]>([]);
   const [connection, setConnection] = useState<GitHubConnection | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -41,7 +42,18 @@ function WorkspaceContent() {
         api<Task[]>(`api/v1/workspaces/${workspaceId}/tasks`),
       ]);
       setWorkspace(ws); setConnected(repos); setTasks(taskList);
-      setTaskRepository((current) => current || repos[0]?.id || "");
+      const indexStates = await Promise.all(repos.map(async (repo) => {
+        try {
+          await api(`api/v1/workspaces/${workspaceId}/repositories/${repo.id}/intelligence`);
+          return [repo.id, true] as const;
+        } catch (reason) {
+          if (reason instanceof ApiError && reason.status === 404) return [repo.id, false] as const;
+          throw reason;
+        }
+      }));
+      const indexed = Object.fromEntries(indexStates);
+      setIndexedRepositories(indexed);
+      setTaskRepository((current) => current && indexed[current] ? current : indexStates.find(([, ready]) => ready)?.[0] || "");
       try {
         const account = await api<GitHubConnection>("api/v1/integrations/github/connection");
         setConnection(account);
@@ -88,6 +100,8 @@ function WorkspaceContent() {
     setBusy(true); setError(""); setNotice("");
     try {
       await api(`api/v1/workspaces/${workspaceId}/repositories/${id}/intelligence/index`, { method: "POST" });
+      setIndexedRepositories((current) => ({ ...current, [id]: true }));
+      setTaskRepository((current) => current || id);
       setNotice("Repository indexed successfully. You can now create a coding task.");
     } catch (reason) { setError(getErrorMessage(reason)); }
     finally { setBusy(false); }
@@ -105,7 +119,7 @@ function WorkspaceContent() {
   }
 
   if (loading) return <div className="text-sm text-slate-400">Loading workspace…</div>;
-  if (!workspace) return <div className="rounded-2xl border border-rose-400/20 bg-rose-400/5 p-6 text-sm text-rose-200">{error || "Workspace not found."}</div>;
+  if (!workspace) return <div className="rounded-2xl border border-rose-400/20 bg-rose-400/5 p-6"><p role="alert" className="text-sm text-rose-200">{error || "Workspace not found."}</p><button onClick={() => void load()} className="mt-4 rounded-full border border-white/10 px-4 py-2 text-sm font-semibold text-slate-300">Try again</button></div>;
 
   return (
     <div>
@@ -121,8 +135,8 @@ function WorkspaceContent() {
         <div className="space-y-7">
           <div>
             <div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-semibold">Repositories</h2><button onClick={() => void load()} className="text-xs text-cyan-300 hover:text-cyan-200">Refresh</button></div>
-            {connected.length === 0 ? <div className="rounded-2xl border border-dashed border-white/15 p-8 text-center"><p className="font-medium">No repositories connected yet</p><p className="mt-2 text-sm text-slate-400">Connect GitHub and add a repository to get started.</p></div> :
-              <div className="space-y-3">{connected.map((repo) => <article key={repo.id} className={panel}><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center"><div className="min-w-0"><a href={repo.htmlUrl} target="_blank" rel="noreferrer" className="font-semibold text-white hover:text-cyan-300">{repo.fullName} ↗</a><p className="mt-1 text-xs text-slate-500">{repo.privateRepository ? "Private" : "Public"} · default branch: {repo.defaultBranch}</p></div><div className="flex flex-wrap gap-2"><button disabled={busy} onClick={() => void indexRepository(repo.id)} className="rounded-lg bg-cyan-300/10 px-3 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-300/20 disabled:opacity-50">Index repository</button><button disabled={busy} onClick={() => void removeRepository(repo.id)} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-400 hover:border-rose-400/30 hover:text-rose-200 disabled:opacity-50">Remove</button></div></div></article>)}</div>}
+            {connected.length === 0 ? <div className="rounded-2xl border border-dashed border-white/15 p-8 text-center"><p className="font-medium">No repositories connected yet</p><p className="mt-2 text-sm text-slate-400">First connect your GitHub account, then add a repository below to get started.</p></div> :
+              <div className="space-y-3">{connected.map((repo) => <article key={repo.id} className={panel}><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center"><div className="min-w-0"><a href={repo.htmlUrl} target="_blank" rel="noreferrer" className="font-semibold text-white hover:text-cyan-300">{repo.fullName} ↗</a><p className="mt-1 text-xs text-slate-500">{repo.privateRepository ? "Private" : "Public"} · default branch: {repo.defaultBranch} · {indexedRepositories[repo.id] ? "Indexed" : "Needs indexing"}</p></div><div className="flex flex-wrap gap-2"><button disabled={busy} onClick={() => void indexRepository(repo.id)} className="rounded-lg bg-cyan-300/10 px-3 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-300/20 disabled:opacity-50">{indexedRepositories[repo.id] ? "Refresh index" : "Index repository"}</button><button disabled={busy} onClick={() => void removeRepository(repo.id)} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-400 hover:border-rose-400/30 hover:text-rose-200 disabled:opacity-50">Remove</button></div></div></article>)}</div>}
           </div>
 
           <div>
@@ -136,7 +150,7 @@ function WorkspaceContent() {
           <aside className={panel}>
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">New coding task</p><h2 className="mt-3 text-xl font-semibold">What should DevPilot build?</h2><p className="mt-2 text-sm leading-6 text-slate-400">Describe the expected behavior, constraints, and acceptance criteria. Be specific about what should change.</p>
             <form onSubmit={createTask} className="mt-5 space-y-4">
-              <label className="block text-xs font-medium text-slate-300">Repository<select required value={taskRepository} onChange={(e) => setTaskRepository(e.target.value)} className={field}><option value="">Choose an indexed repository</option>{connected.map((repo) => <option key={repo.id} value={repo.id}>{repo.fullName}</option>)}</select></label>
+              <label className="block text-xs font-medium text-slate-300">Repository<select required value={taskRepository} onChange={(e) => setTaskRepository(e.target.value)} className={field}><option value="">{connected.some((repo) => indexedRepositories[repo.id]) ? "Choose an indexed repository" : "Connect, add and index a repository first"}</option>{connected.filter((repo) => indexedRepositories[repo.id]).map((repo) => <option key={repo.id} value={repo.id}>{repo.fullName}</option>)}</select></label>
               <label className="block text-xs font-medium text-slate-300">Task title<input required maxLength={200} value={taskTitle} onChange={(e) => setTaskTitle(e.target.value)} placeholder="Add password reset flow" className={field}/></label>
               <label className="block text-xs font-medium text-slate-300">Requirements<textarea required maxLength={12000} rows={6} value={taskDescription} onChange={(e) => setTaskDescription(e.target.value)} placeholder="Describe the current behavior, desired behavior, edge cases, and how it should be tested…" className={field}/></label>
               <button disabled={busy || !taskRepository || connected.length === 0} className="w-full rounded-xl bg-cyan-300 px-4 py-3 text-sm font-semibold text-slate-950 hover:bg-cyan-200 disabled:opacity-50">{busy ? "Preparing task…" : "Create task and plan"}</button>
