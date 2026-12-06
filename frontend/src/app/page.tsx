@@ -15,6 +15,7 @@ function WorkspaceDashboard() {
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
+    setError("");
     try { setWorkspaces(await api<Workspace[]>("api/v1/workspaces")); }
     catch (reason) { setError(getErrorMessage(reason)); }
     finally { setLoading(false); }
@@ -36,13 +37,13 @@ function WorkspaceDashboard() {
   return (
     <div>
       <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
-        <div><p className="text-xs font-semibold uppercase tracking-[0.22em] text-cyan-300">Engineering control room</p><h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Your workspaces</h1><p className="mt-3 max-w-xl text-sm leading-6 text-slate-400">Connect codebases, hand off well-scoped engineering tasks, and review every tested change before it becomes a pull request.</p></div>
+        <div><p className="text-xs font-semibold uppercase tracking-[0.22em] text-cyan-300">A clearer way to build</p><h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Your workspaces, <em>in focus.</em></h1><p className="mt-3 max-w-xl text-sm leading-6 text-slate-400">Bring repositories, focused engineering work, and thoughtful reviews together in one calm place.</p></div>
         <div className="rounded-2xl border border-cyan-300/15 bg-cyan-300/5 px-5 py-4"><p className="text-xs text-slate-400">Workspace count</p><p className="mt-1 text-2xl font-semibold text-white">{workspaces.length}</p></div>
       </div>
       <section className="mt-10 grid gap-5 lg:grid-cols-[1fr_340px]">
         <div>
           <div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-semibold">Workspace list</h2><span className="text-xs text-slate-500">Private to your team</span></div>
-          {loading ? <div className="rounded-2xl border border-white/8 p-8 text-sm text-slate-400">Loading workspaces…</div> :
+          {loading ? <div className="rounded-2xl border border-white/8 p-8 text-sm text-slate-400" role="status">Loading workspaces…</div> : error ? <div className="rounded-2xl border border-rose-400/20 bg-rose-400/5 p-8"><p role="alert" className="text-sm text-rose-200">{error}</p><button onClick={() => void load()} className="mt-4 rounded-full border border-white/10 px-4 py-2 text-sm font-semibold text-slate-300">Try again</button></div> :
             workspaces.length === 0 ? <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.02] p-10 text-center"><div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-white/5 text-xl">⌘</div><h3 className="mt-4 font-semibold">Start with a workspace</h3><p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-slate-400">A workspace keeps your repositories, tasks and teammates together. Create one to connect your first codebase.</p></div> :
             <div className="grid gap-3 sm:grid-cols-2">{workspaces.map((workspace) => <Link key={workspace.id} href={`/workspaces/${workspace.id}`} className="group rounded-2xl border border-white/8 bg-[#101725] p-5 transition hover:-translate-y-0.5 hover:border-cyan-300/30 hover:bg-[#131d2d]"><div className="flex items-start justify-between"><div className="grid h-10 w-10 place-items-center rounded-xl bg-cyan-300/10 font-semibold text-cyan-200">{workspace.name.slice(0, 1).toUpperCase()}</div><span className="text-slate-600 transition group-hover:translate-x-1 group-hover:text-cyan-300">↗</span></div><h3 className="mt-5 font-semibold">{workspace.name}</h3><p className="mt-1 text-xs text-slate-500">{workspace.slug}</p><p className="mt-5 text-xs font-medium text-cyan-300">Open workspace →</p></Link>)}</div>}
         </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { api, getErrorMessage } from "@/lib/api";
@@ -40,7 +40,6 @@ function formatDate(value?: string | null) {
 
 function TaskDetail() {
   const params = useParams<{ workspaceId: string; taskId: string }>();
-  const router = useRouter();
   const { workspaceId, taskId } = params;
   const [task, setTask] = useState<Task | null>(null);
   const [events, setEvents] = useState<TaskEvent[]>([]);
@@ -65,11 +64,12 @@ function TaskDetail() {
   }, [workspaceId, taskId]);
 
   useEffect(() => { void load(); }, [load]);
+  const shouldPoll = task !== null && ["IN_PROGRESS", "PLANNING"].includes(task.status);
   useEffect(() => {
-    if (!task || !["IN_PROGRESS", "PLANNING"].includes(task.status)) return;
+    if (!shouldPoll) return;
     const timer = window.setInterval(() => { void load(true); }, 4000);
     return () => window.clearInterval(timer);
-  }, [task?.status, load]);
+  }, [shouldPoll, load]);
 
   const plan = useMemo(() => parsePlan(task?.planJson), [task?.planJson]);
   const latestExecution = executions[0];
@@ -95,7 +95,7 @@ function TaskDetail() {
   }
 
   if (loading) return <div className="text-sm text-slate-400">Loading task…</div>;
-  if (!task) return <div className="rounded-2xl border border-rose-400/20 bg-rose-400/5 p-6 text-sm text-rose-200">{error || "Task not found."}</div>;
+  if (!task) return <div className="rounded-2xl border border-rose-400/20 bg-rose-400/5 p-6"><p role="alert" className="text-sm text-rose-200">{error || "Task not found."}</p><button onClick={() => void load()} className="mt-4 rounded-full border border-white/10 px-4 py-2 text-sm font-semibold text-slate-300">Try again</button></div>;
 
   return (
     <div>
