@@ -289,3 +289,22 @@ The web application starts on http://localhost:3000. Sign-in and registration ar
 - [ ] Chunk 13: pull-request views, settings and usage/observability screens
 - [ ] Chunk 14: end-to-end tests, security hardening and operational reliability
 - [ ] Chunk 15: production deployment and release
+
+
+## GitHub Codespaces (browser-based development)
+
+A Codespaces configuration is included for trying DevPilot without running its services on your personal computer.
+
+1. Open the repository on GitHub and choose **Code → Codespaces → Create codespace on main**.
+2. Wait for the Codespace setup to finish. It prepares private development secrets in `.env.production`; that file is ignored by Git and must never be committed.
+3. Start the stack in the Codespaces terminal:
+
+   ```bash
+   docker compose --env-file .env.production -f docker-compose.production.yml up -d --build
+   ```
+
+4. Open the forwarded **3000** port to use the web app. The Codespace must remain running while you use it. Stop the Codespace when finished to conserve the included monthly allowance.
+
+This is a temporary development environment, not always-on hosting. GitHub's included Codespaces quota depends on your account plan and usage; check the Codespaces billing page before starting and do not enable paid overages. The app starts without an AI API key or GitHub OAuth credentials, but AI patch generation and GitHub account linking remain unavailable until those optional integrations are configured.
+
+**Security:** the execution worker uses the Docker socket to launch isolated test containers. Treat this as a personal development environment only; do not use it for untrusted public users or sensitive workloads.
